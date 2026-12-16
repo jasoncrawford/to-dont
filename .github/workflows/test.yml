@@ -48,8 +48,8 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           echo "token length: ${#VERCEL_TOKEN}"
-          vercel whoami --token "$VERCEL_TOKEN"
-          vercel project ls --token "$VERCEL_TOKEN" --scope jasoncrawford
+          vercel whoami --token "$VERCEL_TOKEN" || true
+          vercel project ls --token "$VERCEL_TOKEN" --scope jasoncrawford || true
           vercel pull --yes --token "$VERCEL_TOKEN"
 
       - name: Run unit tests
