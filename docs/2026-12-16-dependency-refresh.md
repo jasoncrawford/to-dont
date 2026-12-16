@@ -26,25 +26,25 @@ Related existing issues: #115 (update Node), #116 (Playwright hangs on Node 26).
 
 ## Issue breakdown
 
-Issue numbers filled in after filing (see the milestone).
+Milestone: Dependency & toolchain refresh.
 
 | # | Title | Depends on |
 |---|-------|-----------|
-| A | Diagnose and fix failing CI `test` check | — |
-| B | Upgrade Playwright to ^1.66 (fixes #116) | A |
-| C | Upgrade to Node 26 (`.nvmrc`, CI, engines, `@types/node`; fixes #115) | A, B |
-| D | Merge GitHub Actions bumps (#84, #85, #86, #94, #101) | A, C |
-| E | Merge security/patch bumps (#112, #114, #107, #100, #96, #109) and vitest (#91) | A |
-| F | Upgrade `@supabase/supabase-js` (#88) with manual sync UAT | C |
-| G | Upgrade Vite 6 → 8 with plugin-react 6 and vite-plugin-pwa (#106, #110) | C, E |
-| H | Update remaining in-range deps (React 19.3, `@types/react*`, `@vercel/node`, etc.) | C, E, F, G |
-| I | Evaluate deferred majors (TypeScript 7, env-cmd 11, vite-plugin-pwa 2) | H |
-| J | Reduce Dependabot noise (monthly cadence, grouped minor/patch) | H |
+| #117 | Diagnose and fix failing CI `test` check | — |
+| #118 | Upgrade Playwright to ^1.66 (fixes #116) | #117 |
+| #119 | Upgrade to Node 26 (`.nvmrc`, CI, engines, `@types/node`; fixes #115) | #117, #118 |
+| #120 | Merge GitHub Actions bumps (#84, #85, #86, #94, #101) | #117, #119 |
+| #121 | Merge security/patch bumps (#112, #114, #107, #100, #96, #109) and vitest (#91) | #117 |
+| #122 | Upgrade `@supabase/supabase-js` (#88) with manual sync UAT | #119 |
+| #123 | Upgrade Vite 6 → 8 with plugin-react 6 and vite-plugin-pwa (#106, #110) | #119, #121 |
+| #124 | Update remaining in-range deps (React 19.3, `@types/react*`, `@vercel/node`, etc.) | #119, #121, #122, #123 |
+| #125 | Evaluate deferred majors (TypeScript 7, env-cmd 11, vite-plugin-pwa 2) | #124 |
+| #126 | Reduce Dependabot noise (monthly cadence, grouped minor/patch) | #124 |
 
-Parallelism: after A, B and E can run concurrently. After C, D and F can run concurrently with each other. G needs C and E. H–J are the tail.
+Parallelism: after A, B and E can run concurrently. After #119, #120 and #122 can run concurrently with each other. #123 needs #119 and #121. #124–#126 are the tail.
 
 ## Open questions
 
-- What is actually failing in the `test` check? (Issue A answers this; may force changes to the plan.)
+- What is actually failing in the `test` check? (#117 answers this; may force changes to the plan.)
 - Is the Vercel project's Node setting overridden in the dashboard? (`engines` in `package.json` should win, but verify on a preview deploy.)
-- Whether to adopt TypeScript 7 now or defer (Issue I).
+- Whether to adopt TypeScript 7 now or defer (#125).
