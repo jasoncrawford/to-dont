@@ -41,7 +41,7 @@ Milestone: Dependency & toolchain refresh.
 | #125 | Evaluate deferred majors (TypeScript 7, env-cmd 11, vite-plugin-pwa 2) | #124 |
 | #126 | Reduce Dependabot noise (monthly cadence, grouped minor/patch) | #124 |
 
-Parallelism: after A, B and E can run concurrently. After #119, #120 and #122 can run concurrently with each other. #123 needs #119 and #121. #124–#126 are the tail.
+Parallelism: after #117, #118 and #121 can run concurrently. After #119, #120 and #122 can run concurrently with each other. #123 needs #119 and #121. #124–#126 are the tail.
 
 ## Open questions
 
