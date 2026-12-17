@@ -103,6 +103,8 @@ npm run dev:api    # Vercel dev on :3001 (proxied via Vite)
 npm run build
 ```
 
+`vercel dev` must be linked to the existing `to-dont` Vercel project. The e2e tests get this from `VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` in `.env.test`; for `npm run dev:api`, run `vercel link` once (or export the same two variables). Don't pass `--yes`: in an unlinked checkout it auto-creates a Vercel project named after the directory, which gets Git-connected and adds a second preview deployment to every PR, blocking merges on the required `to-dont` Preview check.
+
 Environment variables are read from `.env` (tracked) and `.env.local` (gitignored overrides). Sync config is injected at build time via Vite `define` and read by `compat.ts`.
 
 ## Sync Architecture
