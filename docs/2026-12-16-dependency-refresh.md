@@ -1,0 +1,50 @@
+# Dependency & Toolchain Refresh
+
+## Goal
+
+Bring the Node runtime, npm dependencies, GitHub Actions, and devcontainer up to date after several months of paused work, leave CI green, and clear the backlog of open Dependabot PRs. Done when: `main` runs Node 26 everywhere, `npm test` and the CI `test` check pass, no stale Dependabot PRs remain open, and `npm outdated` shows only deliberately deferred majors.
+
+Related existing issues: #115 (update Node), #116 (Playwright hangs on Node 26).
+
+## Approach / decisions
+
+- **Target Node 26.** It is now LTS, Vercel supports it (GA, and the default for new projects), and the devcontainer base image is already on it. Node 20 is EOL and is no longer in Vercel's listed runtimes. Pin it in `.nvmrc`, `.github/workflows/test.yml`, and `package.json` `engines` (`26.x`) so Vercel picks it up deterministically. Check the Vercel project's Node setting too.
+- **Node version vs. npm versions.** Node does not choose which dependency versions npm installs. It only matters because (a) newer majors raise their minimum Node (vite 8, recent vitest, etc.), (b) `@types/node` should match the runtime major, and (c) native/binary tooling such as Playwright's browser installer can break on a new Node (see #116).
+- **Fix the CI gate first.** The `test` check currently fails on trivial Dependabot PRs (e.g. a `tar` patch bump), so nothing can merge. The `test` workflow only triggers on `pull_request`, so `main` itself is never exercised. Root cause is unknown (logs expired). Until `test` passes on a baseline branch, we can't distinguish real breakage from existing breakage.
+- **Playwright before Node.** Playwright 1.57 hangs on Node 26 (#116). Upgrade Playwright to ^1.66 while still on Node 20, then move Node.
+- **Lockfile conflicts.** Dependabot PRs all touch `package-lock.json`. Merge them one at a time, using `@dependabot rebase` between merges. Prefer doing the manual upgrade in a PR that supersedes the stale Dependabot PRs, then closing those.
+- **No auto-merge on user-facing changes.** The Supabase client (sync path) and the Vite 8 build change affect user-facing behavior, so a human reviews and merges those PRs (and does UAT).
+- **Supersession:** the Node/types PR supersedes Dependabot #90 (`@types/node` 25) — we want 26. The Vite PR supersedes #106 and #110.
+
+## Data flow / ripple notes
+
+- `.nvmrc`, `test.yml` `node-version`, `package.json` `engines`, Vercel project setting, devcontainer base image: all must agree on Node major.
+- `actions/setup-node@v6`, `actions/checkout@v6`, `actions/upload-artifact@v7` run their own Node runtime on the runner; independent of the project's Node, but the workflow YAML has to stay valid.
+- `dependabot-automerge.yml` uses `dependabot/fetch-metadata@v2`; bump to v3 (#101) must be verified not to break `update-type` outputs, or auto-merge silently stops.
+- Vite 6 → 8 pulls in plugin-react 6 (requires Vite 8, drops Babel) and may need `vite-plugin-pwa` ≥ 1.3 / peer range checks. `vite.config.js` injects sync config via `define` and proxies `/api/*`; the PWA plugin generates the service worker. All must be re-verified in a production build, not just dev.
+- Supabase client is on the critical path (sync + realtime); verify with the live-sync Playwright tests plus manual two-device check.
+
+## Issue breakdown
+
+Milestone: Dependency & toolchain refresh.
+
+| # | Title | Depends on |
+|---|-------|-----------|
+| #117 | Diagnose and fix failing CI `test` check | — |
+| #118 | Upgrade Playwright to ^1.66 (fixes #116) | #117 |
+| #119 | Upgrade to Node 26 (`.nvmrc`, CI, engines, `@types/node`; fixes #115) | #117, #118 |
+| #120 | Merge GitHub Actions bumps (#84, #85, #86, #94, #101) | #117, #119 |
+| #121 | Merge security/patch bumps (#112, #114, #107, #100, #96, #109) and vitest (#91) | #117 |
+| #122 | Upgrade `@supabase/supabase-js` (#88) with manual sync UAT | #119 |
+| #123 | Upgrade Vite 6 → 8 with plugin-react 6 and vite-plugin-pwa (#106, #110) | #119, #121 |
+| #124 | Update remaining in-range deps (React 19.3, `@types/react*`, `@vercel/node`, etc.) | #119, #121, #122, #123 |
+| #125 | Evaluate deferred majors (TypeScript 7, env-cmd 11, vite-plugin-pwa 2) | #124 |
+| #126 | Reduce Dependabot noise (monthly cadence, grouped minor/patch) | #124 |
+
+Parallelism: after #117, #118 and #121 can run concurrently. After #119, #120 and #122 can run concurrently with each other. #123 needs #119 and #121. #124–#126 are the tail.
+
+## Open questions
+
+- What is actually failing in the `test` check? (#117 answers this; may force changes to the plan.)
+- Is the Vercel project's Node setting overridden in the dashboard? (`engines` in `package.json` should win, but verify on a preview deploy.)
+- Whether to adopt TypeScript 7 now or defer (#125).
