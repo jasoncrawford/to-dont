@@ -3,10 +3,12 @@ name: Tests
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
@@ -18,7 +20,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.78.1
 
       - name: Start Supabase
         run: supabase start
@@ -33,7 +35,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Install Vercel CLI
-        run: npm i -g vercel@latest
+        run: npm i -g vercel@69.2.0
 
       - name: Link Vercel project
         run: |

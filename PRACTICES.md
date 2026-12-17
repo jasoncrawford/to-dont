@@ -147,3 +147,7 @@ if (viewMode === 'done') {
 - No keyboard shortcuts help in UI
 - Single-user (no collaboration features)
 - Bearer token auth (visible in page source)
+
+## CI toolchain pins
+
+`.github/workflows/test.yml` pins the runner (`ubuntu-24.04`), Supabase CLI, and Vercel CLI rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejects `[inbucket]` in `supabase/config.toml`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 doesn't support). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets.
