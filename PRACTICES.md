@@ -103,6 +103,8 @@ npm run dev:api    # Vercel dev on :3001 (proxied via Vite)
 npm run build
 ```
 
+`vercel dev` must be linked to the existing `to-dont` Vercel project. The e2e tests get this from `VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` in `.env.test`; for `npm run dev:api`, run `vercel link` once (or export the same two variables). Don't pass `--yes`: in an unlinked checkout it auto-creates a Vercel project named after the directory, which gets Git-connected and adds a second preview deployment to every PR, blocking merges on the required `to-dont` Preview check.
+
 Environment variables are read from `.env` (tracked) and `.env.local` (gitignored overrides). Sync config is injected at build time via Vite `define` and read by `compat.ts`.
 
 ## Sync Architecture
@@ -147,3 +149,7 @@ if (viewMode === 'done') {
 - No keyboard shortcuts help in UI
 - Single-user (no collaboration features)
 - Bearer token auth (visible in page source)
+
+## CI toolchain pins
+
+`.github/workflows/test.yml` pins the runner (`ubuntu-26.04`) rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejected the old `[inbucket]` config section, now `[local_smtp]`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 did not support; 1.66+ does). The Vercel and Supabase CLIs are `devDependencies` (versions controlled by the lockfile, bumped by Dependabot) and are run via `npx vercel` / `npx supabase`, so local and CI versions match; don't rely on a global install (an old global Supabase CLI rejects `[local_smtp]`). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets.

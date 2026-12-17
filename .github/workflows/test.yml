@@ -3,37 +3,32 @@ name: Tests
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
-
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
-      - name: Start Supabase
-        run: supabase start
-
-      - name: Apply migrations
-        run: supabase db push --local
+          node-version: 26
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Start Supabase
+        run: npx supabase start
+
+      - name: Apply migrations
+        run: npx supabase db push --local
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
-
-      - name: Install Vercel CLI
-        run: npm i -g vercel@latest
 
       - name: Link Vercel project
         run: |
@@ -50,7 +45,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: test-results
@@ -59,4 +54,4 @@ jobs:
 
       - name: Stop Supabase
         if: always()
-        run: supabase stop
+        run: npx supabase stop
