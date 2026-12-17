@@ -63,7 +63,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT} --yes${VERCEL_TOKEN_FLAG}`,
+      command: `npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT}${VERCEL_TOKEN_FLAG}`,
       port: SYNC_TEST_PORT,
       reuseExistingServer: false,
     },

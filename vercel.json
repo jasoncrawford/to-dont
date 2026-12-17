@@ -1,7 +1,13 @@
 {
   "framework": "vite",
+  "devCommand": "vite --port $PORT --bypass-lock",
   "routes": [
-    { "src": "/api/(.*)", "dest": "/api/$1" },
-    { "handle": "filesystem" }
+    {
+      "src": "/api/(.*)",
+      "dest": "/api/$1"
+    },
+    {
+      "handle": "filesystem"
+    }
   ]
 }
