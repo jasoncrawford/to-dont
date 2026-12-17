@@ -152,4 +152,4 @@ if (viewMode === 'done') {
 
 ## CI toolchain pins
 
-`.github/workflows/test.yml` pins the runner (`ubuntu-24.04`), Supabase CLI, and Vercel CLI rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejects `[inbucket]` in `supabase/config.toml`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 doesn't support). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets.
+`.github/workflows/test.yml` pins the runner (`ubuntu-26.04`), Supabase CLI (3.x), and Vercel CLI rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejected the old `[inbucket]` config section, now `[local_smtp]`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 did not support; 1.66+ does). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets.
