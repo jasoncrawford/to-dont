@@ -612,6 +612,19 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     }
   }, []);
 
+  const archiveTodo = useCallback((id: string) => {
+    withUndo(
+      { itemId: id },
+      () => {
+        const todo = loadTodos().find(t => t.id === id);
+        if (!todo || todo.archived || !todo.completed) return;
+        window.EventLog.emitFieldsChanged([{ itemId: id, field: 'archived', value: true }]);
+        notifyStateChange();
+      },
+      { itemId: id },
+    );
+  }, []);
+
   const archiveCompleted = useCallback(() => {
     withUndo(
       null,
@@ -680,6 +693,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     moveItemDown,
     archiveOldItems,
     archiveCompleted,
+    archiveTodo,
     reorderTodo,
   };
 }

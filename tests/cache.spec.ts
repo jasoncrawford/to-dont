@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupPage, addTodo, getTodoTexts, getStoredTodos } from './helpers';
+import { setupPage, addTodo, getTodoTexts, getStoredTodos, clickMenuItem } from './helpers';
 
 test.describe('loadTodos() in-memory cache', () => {
   test.beforeEach(async ({ page }) => {
@@ -181,8 +181,7 @@ test.describe('loadTodos() in-memory cache', () => {
 
     // Delete second item
     const todo2 = page.locator('.todo-item:has(.text:text("Cache test item 2"))');
-    await todo2.hover();
-    await todo2.locator('.actions button:has-text("\u00d7")').click();
+    await clickMenuItem(todo2, 'Delete');
 
     stored = await getStoredTodos(page);
     expect(stored.length).toBe(1);

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupPage, addTodo, getTodoTexts, getStoredTodos } from './helpers';
+import { setupPage, addTodo, getTodoTexts, getStoredTodos, clickMenuItem } from './helpers';
 
 // Sync tests verify:
 // 1. Sync is disabled in test mode (so existing tests work)
@@ -274,8 +274,7 @@ test.describe('Sync Layer', () => {
 
     // Delete first todo
     const todo = page.locator('.todo-item:has(.text:text("Delete me"))');
-    await todo.hover();
-    await todo.locator('.actions button:has-text("×")').click();
+    await clickMenuItem(todo, 'Delete');
 
     // Verify only one remains
     const texts = await getTodoTexts(page);

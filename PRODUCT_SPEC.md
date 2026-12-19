@@ -52,7 +52,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Checkbox on left
 - Item text (editable)
 - Creation date on right
-- Action buttons on hover: ! (importance toggle), × (delete)
+- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu. Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Delete. Touch devices keep the swipe-to-reveal tray.
 - Drag handle on hover (Active view only)
 
 ### Done View Specifics
