@@ -153,3 +153,7 @@ if (viewMode === 'done') {
 ## CI toolchain pins
 
 `.github/workflows/test.yml` pins the runner (`ubuntu-26.04`) rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejected the old `[inbucket]` config section, now `[local_smtp]`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 did not support; 1.66+ does). The Vercel and Supabase CLIs are `devDependencies` (versions controlled by the lockfile, bumped by Dependabot) and are run via `npx vercel` / `npx supabase`, so local and CI versions match; don't rely on a global install (an old global Supabase CLI rejects `[local_smtp]`). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets.
+
+## Dependabot cadence
+
+`.github/dependabot.yml` runs weekly (npm and GitHub Actions). To keep the PR count down, the `vite`, `react`, `supabase` and `types` groups are kept; all other minor/patch npm updates arrive in one `minor-and-patch` PR, and minor/patch Action bumps in one `actions` PR. Major versions are deliberately not ignored: we want to know when they're available. They arrive as separate PRs (or inside their package group); review them on their own schedule and close or leave open any that aren't worth adopting yet.

@@ -5,6 +5,8 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Dependabot assigns each dependency to the first group that matches,
+    # so the specific groups come before the catch-all minor/patch group.
     groups:
       vite:
         patterns:
@@ -23,9 +25,23 @@ updates:
       types:
         patterns:
           - "@types/*"
+      # Everything else: all minor/patch updates in a single PR.
+      # Major updates are not grouped here: they arrive as their own PRs so we
+      # hear about them and can decide when to adopt each.
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
