@@ -47,4 +47,13 @@ Parallelism: after #117, #118 and #121 can run concurrently. After #119, #120 an
 
 - What is actually failing in the `test` check? (#117 answers this; may force changes to the plan.)
 - Is the Vercel project's Node setting overridden in the dashboard? (`engines` in `package.json` should win, but verify on a preview deploy.)
-- Whether to adopt TypeScript 7 now or defer (#125).
+- ~~Whether to adopt TypeScript 7 now or defer (#125).~~ Deferred; see decisions below.
+
+## Deferred-majors decisions (#125)
+
+- **TypeScript 7 — deferred.** Root `tsconfig.json` type-checks cleanly under 7.1, but `api/tsconfig.json` uses `moduleResolution: node` (node10), which TS 7 removes (`TS5108`). Vercel compiles `api/` itself, so changing that config can't be verified without a preview deploy. There is also no type-check script or CI step, so upgrading gains nothing yet. Revisit by migrating `api/tsconfig.json` (and adding a `tsc --noEmit` step) in a dedicated change. Note `api/` already has 2 pre-existing type errors (handler return type vs `@vercel/node` `Handler`).
+- **env-cmd 11 — upgraded.** Only used in `playwright.config.ts` (`env-cmd -f .env.test`); Playwright suite passes.
+- **vite-plugin-pwa 2 — upgraded.** Peers on Vite 8 are satisfied; `workbox-build` and `workbox-window` are now peer deps, so they were added as devDependencies (`^7.4.1`). Production build generates the service worker and precache correctly.
+- **@vercel/node 42 — upgraded.** Used only for `VercelRequest`/`VercelResponse` types; type-check output is unchanged (same 2 pre-existing errors). The Vercel runtime builder is separate.
+- **vitest 5** is also available (not in this issue's scope); left on 4.x.
+- The `sync-e2e-api` Playwright tests need a local Supabase and fail without one (same on main); not related to these upgrades.
