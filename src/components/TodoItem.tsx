@@ -6,6 +6,7 @@ import { sanitizeHTML } from '../lib/sanitize';
 import { beginGroup, endGroup } from '../lib/undo-manager';
 
 import { LinkEditor } from './LinkEditor';
+import { ContextMenu } from './ContextMenu';
 import type { TodoActions } from '../hooks/useTodoActions';
 import type { TouchProps } from './TodoList';
 
@@ -29,6 +30,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
   const divRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [linkEditorState, setLinkEditorState] = useState<LinkEditorState | null>(null);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
 
   // Sync text from props to DOM on every render when not focused.
   useLayoutEffect(() => {
@@ -113,6 +115,29 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       window.open(anchor.href, '_blank');
     }
   }, [touchProps.getSwipedItemId, touchProps.closeSwipe, todo.id]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('.swipe-actions-tray')) return;
+    e.preventDefault();
+    setMenuPos({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const menuItems = [
+    ...(viewMode !== 'done' ? [{
+      label: todo.important ? 'Mark not important' : 'Mark important',
+      onSelect: () => onImportantChange(todo.id, !todo.important),
+    }] : []),
+    {
+      label: todo.completed ? 'Mark not done' : 'Mark done',
+      onSelect: () => { actions.flushPendingSaves(); actions.toggleComplete(todo.id); },
+    },
+    {
+      label: 'Archive',
+      disabled: !todo.completed || todo.archived,
+      onSelect: () => actions.archiveTodo(todo.id),
+    },
+    { label: 'Delete', onSelect: () => actions.deleteTodo(todo.id) },
+  ];
 
   const handleCheckboxClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -318,6 +343,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       data-id={todo.id}
       style={style}
       onClick={handleDivClick}
+      onContextMenu={handleContextMenu}
       onTouchStart={handleItemTouchStart}
     >
       <div className="todo-item-content" ref={contentRefCallback}>
@@ -348,20 +374,16 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
         />
         <span className="date">{formatDate(todo.createdAt, now)}</span>
         <div className="actions">
-          {viewMode !== 'done' && (
-            <button
-              className={`important-btn${todo.important ? ' active' : ''}`}
-              title={todo.archived ? 'Rescue item' : (todo.important ? 'Remove urgency' : 'Mark urgent')}
-              onClick={(e) => { e.stopPropagation(); actions.toggleImportant(todo.id); }}
-            >
-              !
-            </button>
-          )}
           <button
-            title="Delete"
-            onClick={(e) => { e.stopPropagation(); actions.deleteTodo(todo.id); }}
+            className="menu-btn"
+            title="Actions"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuPos({ x: r.left, y: r.bottom });
+            }}
           >
-            ×
+            ⋯
           </button>
         </div>
         <div className="swipe-actions-tray">
@@ -381,6 +403,9 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
           </button>
         </div>
       </div>
+      {menuPos && (
+        <ContextMenu x={menuPos.x} y={menuPos.y} items={menuItems} onClose={() => setMenuPos(null)} />
+      )}
       {linkEditorState && (
         <LinkEditor
           rect={linkEditorState.rect}

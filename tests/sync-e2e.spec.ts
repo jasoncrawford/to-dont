@@ -1,5 +1,5 @@
 import { test, expect, chromium, Browser, Page } from '@playwright/test';
-import { CMD } from './helpers';
+import { CMD, clickMenuItem } from './helpers';
 
 /**
  * End-to-end sync test - verifies data syncs to database.
@@ -401,8 +401,7 @@ test.describe('E2E Sync Diagnostic', () => {
 
     // Mark as important by clicking the ! button
     const todo = page.locator(`.todo-item:has(.text:text-is("${testText}"))`);
-    await todo.hover();
-    await todo.locator('.important-btn').click();
+    await clickMenuItem(todo, /^Mark (not )?important$/);
 
     // Verify it's marked important in UI
     await expect(todo).toHaveClass(/important/);
@@ -439,8 +438,7 @@ test.describe('E2E Sync Diagnostic', () => {
 
     // Delete the item
     const todo = page.locator(`.todo-item:has(.text:text-is("${testText}"))`);
-    await todo.hover();
-    await todo.locator('.actions button:has-text("×")').click();
+    await clickMenuItem(todo, 'Delete');
 
     // Wait for it to disappear from UI
     await expect(page.locator(`.todo-item .text:text-is("${testText}")`)).toHaveCount(0);
