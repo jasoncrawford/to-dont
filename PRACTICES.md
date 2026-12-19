@@ -119,6 +119,13 @@ All mutations emit events (`item_created`, `field_changed`, `item_deleted`) via 
 4. Client pulls remote events since last cursor
 5. Realtime subscription provides instant notification of remote changes
 
+### Realtime Health
+The realtime channel can die silently — e.g. the server closes it when the access token expires while token refresh is failing offline, and the Supabase client does not resubscribe a server-closed channel. So:
+- Whenever the channel (re)reaches `SUBSCRIBED`, the client pulls to catch up on events missed while it was down
+- While the channel is down, a recovery timer (every 30s) pulls via HTTP and resubscribes on a fresh channel
+- Going online or the tab becoming visible also triggers a pull (and a resubscribe if realtime is down)
+- The status indicator shows **Synced** only while the realtime channel is subscribed; otherwise it shows **Reconnecting…**, even if the last HTTP pull succeeded
+
 ### Conflict Resolution
 Uses Last-Write-Wins (LWW) with per-field timestamps. Each field (`text`, `important`, `completed`, `position`, etc.) has its own `*UpdatedAt` timestamp. Events are applied in timestamp order; later timestamps win.
 
