@@ -23,7 +23,6 @@ let supabaseClient = null;
 let realtimeChannel = null;
 let isSyncing = false;
 let syncPending = false;
-let lastSyncOk = false;
 
 // Event cursor - persisted in localStorage
 const CURSOR_KEY = 'decay-event-cursor';
@@ -51,6 +50,14 @@ const MAX_RETRIES = 5;
 const BASE_RETRY_MS = 5000;
 const MAX_RETRY_MS = 60000;
 
+// Realtime recovery: while the realtime channel is down, poll the server and
+// try to resubscribe. The Supabase client does not resubscribe a channel the
+// server closed (e.g. because the access token expired while token refresh
+// was failing offline), so without this we'd silently stop receiving changes.
+let realtimeRecoveryTimer = null;
+let realtimeRecoveryMs = 30000;
+let realtimeChannelCounter = 0;
+
 // Pending remote events (queued while user is editing)
 let pendingRemoteEvents = [];
 
@@ -75,7 +82,6 @@ function getSyncStatus() {
     isSyncing,
     syncPending,
     retryCount,
-    lastSyncOk,
     maxRetries: MAX_RETRIES,
     baseRetryMs: BASE_RETRY_MS,
     maxRetryMs: MAX_RETRY_MS,
@@ -251,7 +257,6 @@ async function syncCycle() {
     await pullEvents();
 
     retryCount = 0;
-    lastSyncOk = true;
     clearRetryTimer();
 
     if (window.EventLog) {
@@ -262,7 +267,6 @@ async function syncCycle() {
     }
   } catch (err) {
     console.error('[Sync] Sync failed:', err);
-    lastSyncOk = false;
     scheduleRetry();
   } finally {
     isSyncing = false;
@@ -348,46 +352,101 @@ function applyPendingEvents() {
   }
 }
 
+// Handle a status change from the realtime channel subscription
+function handleChannelStatus(status) {
+  console.log('[Sync] Realtime status:', status);
+  const wasConnected = realtimeConnected;
+  realtimeConnected = (status === 'SUBSCRIBED');
+
+  if (realtimeConnected) {
+    stopRealtimeRecovery();
+    // Realtime only delivers events inserted while subscribed. Pull anything
+    // we missed while the channel was down.
+    if (!wasConnected) queueServerSync();
+  } else {
+    startRealtimeRecovery();
+  }
+
+  if (realtimeConnected !== wasConnected) notifyStatus();
+}
+
 // Subscribe to realtime changes on events table
 function subscribeToRealtime() {
   if (!supabaseClient || !syncEnabled) return;
 
-  // Listen for socket-level disconnect/reconnect
+  // Listen for socket-level disconnects. (Connection is tracked via the
+  // channel's SUBSCRIBED status, not socket open, since the socket can be
+  // open while our channel is closed.)
   const rt = supabaseClient.realtime;
   if (rt && !rt._syncStatusHooked) {
     rt._syncStatusHooked = true;
-    if (typeof rt.onOpen === 'function') {
-      rt.onOpen(() => { realtimeConnected = true; notifyStatus(); });
-    }
-    if (typeof rt.onClose === 'function') {
-      rt.onClose(() => { realtimeConnected = false; notifyStatus(); });
-    }
-    if (typeof rt.onError === 'function') {
-      rt.onError(() => { realtimeConnected = false; notifyStatus(); });
-    }
+    const onDown = () => {
+      if (!syncEnabled) return;
+      realtimeConnected = false;
+      startRealtimeRecovery();
+      notifyStatus();
+    };
+    if (typeof rt.onClose === 'function') rt.onClose(onDown);
+    if (typeof rt.onError === 'function') rt.onError(onDown);
   }
 
   const config = getConfig();
-  realtimeChannel = supabaseClient
-    .channel('events-changes')
+  // Unique topic per subscription so we never get handed back a stale,
+  // errored channel from the client's channel list.
+  realtimeChannelCounter++;
+  const channel = supabaseClient
+    .channel('events-changes-' + realtimeChannelCounter)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: config.schema, table: 'events' },
       handleRealtimeEvent
-    )
-    .subscribe((status) => {
-      console.log('[Sync] Realtime status:', status);
-      const wasConnected = realtimeConnected;
-      realtimeConnected = (status === 'SUBSCRIBED');
-      if (realtimeConnected !== wasConnected) notifyStatus();
-    });
+    );
+  realtimeChannel = channel;
+  channel.subscribe((status) => {
+    // Ignore late callbacks from a channel we've already replaced
+    if (channel !== realtimeChannel || !syncEnabled) return;
+    handleChannelStatus(status);
+  });
 }
 
 // Unsubscribe from realtime
 function unsubscribeFromRealtime() {
   if (realtimeChannel) {
-    supabaseClient.removeChannel(realtimeChannel);
+    const channel = realtimeChannel;
     realtimeChannel = null;
+    Promise.resolve(supabaseClient.removeChannel(channel)).catch((err) => {
+      console.warn('[Sync] removeChannel failed:', err);
+    });
+  }
+}
+
+function resubscribeToRealtime() {
+  if (!supabaseClient || !syncEnabled) return;
+  console.log('[Sync] Resubscribing to realtime');
+  unsubscribeFromRealtime();
+  subscribeToRealtime();
+}
+
+// One recovery attempt: catch up via HTTP and try to re-establish realtime
+function realtimeRecoveryTick() {
+  if (!syncEnabled || realtimeConnected) {
+    stopRealtimeRecovery();
+    return;
+  }
+  if (!navigator.onLine) return;
+  syncCycle();
+  resubscribeToRealtime();
+}
+
+function startRealtimeRecovery() {
+  if (!syncEnabled || realtimeRecoveryTimer) return;
+  realtimeRecoveryTimer = setInterval(realtimeRecoveryTick, realtimeRecoveryMs);
+}
+
+function stopRealtimeRecovery() {
+  if (realtimeRecoveryTimer) {
+    clearInterval(realtimeRecoveryTimer);
+    realtimeRecoveryTimer = null;
   }
 }
 
@@ -431,7 +490,7 @@ async function enableSync() {
 function disableSync() {
   syncEnabled = false;
   realtimeConnected = false;
-  lastSyncOk = false;
+  stopRealtimeRecovery();
   clearRetryTimer();
   retryCount = 0;
   unsubscribeFromRealtime();
@@ -455,6 +514,16 @@ function handleOnline() {
   if (!syncEnabled) return;
   console.log('[Sync] Online - re-syncing');
   queueServerSync();
+  if (!realtimeConnected) resubscribeToRealtime();
+}
+
+// Catch up when the user returns to the tab. Background tabs and sleeping
+// laptops can miss realtime events without any error being surfaced.
+function handleVisibilityChange() {
+  if (!syncEnabled || document.visibilityState !== 'visible') return;
+  console.log('[Sync] Tab visible - re-syncing');
+  queueServerSync();
+  if (!realtimeConnected) resubscribeToRealtime();
 }
 
 // Initialize — no longer auto-enables (auth listener handles that)
@@ -467,6 +536,7 @@ function init() {
   setupBlurHandler();
   window.addEventListener('online', () => { handleOnline(); notifyStatus(); });
   window.addEventListener('offline', notifyStatus);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
   // Don't auto-enable here — initAuthListener() in store.ts handles
   // enabling sync after authentication is confirmed.
@@ -499,11 +569,15 @@ if (isTestMode) {
     setIsSyncing: (val) => { isSyncing = val; },
     setRetryCount: (val) => { retryCount = val; },
     setRealtimeConnected: (val) => { realtimeConnected = val; },
-    setLastSyncOk: (val) => { lastSyncOk = val; },
-    lastSyncOk: () => lastSyncOk,
+    handleChannelStatus: handleChannelStatus,
+    setSupabaseClient: (client) => { supabaseClient = client; },
+    setRealtimeRecoveryMs: (ms) => { realtimeRecoveryMs = ms; },
+    isRecoveringRealtime: () => realtimeRecoveryTimer !== null,
+    stopRealtimeRecovery: stopRealtimeRecovery,
     notifyStatus: notifyStatus,
     triggerEventSync: () => syncCycle(),
     handleOnline: handleOnline,
+    handleVisibilityChange: handleVisibilityChange,
     isSyncing: () => isSyncing,
     isSyncPending: () => syncPending,
     pullEvents: pullEvents,

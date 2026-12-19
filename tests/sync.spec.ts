@@ -518,36 +518,144 @@ test.describe('Sync Layer', () => {
     expect(afterDisable.hasRetryTimer).toBe(false);
   });
 
-  test('successful sync cycle clears reconnecting status (sleep/wake scenario)', async ({ page }) => {
+  test('channel closed + successful HTTP sync does not report synced (#78)', async ({ page }) => {
     await setupPage(page);
 
-    // Configure sync globals so isSyncConfigured() returns true
     await page.evaluate(() => {
       (window as any).SYNC_SUPABASE_URL = 'http://test';
       (window as any).SYNC_SUPABASE_ANON_KEY = 'test';
       (window as any).SYNC_API_URL = 'http://test';
       window.ToDoSync._test!.setAccessTokenOverride('test-token');
       window.ToDoSync._test!.setSyncEnabled(true);
-      window.ToDoSync._test!.setRealtimeConnected(false);
-      // Mock successful HTTP sync
       window.fetch = function() {
         return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }));
       };
+      // Realtime was live, then the server closed the channel (e.g. the
+      // access token expired while token refresh was failing offline).
+      window.ToDoSync._test!.handleChannelStatus('SUBSCRIBED');
+      window.ToDoSync._test!.handleChannelStatus('CLOSED');
     });
 
-    // Before sync: should show reconnecting
-    const beforeStatus = await page.evaluate(() => (window as any).ToDoSync.getStatus());
-    expect(beforeStatus.state).toBe('reconnecting');
-
-    // Run sync cycle (succeeds via HTTP despite websocket being down)
+    // Connectivity returns and a one-off HTTP sync succeeds
     await page.evaluate(() => window.ToDoSync._test!.triggerEventSync());
 
-    // After successful sync: should show synced even with realtime disconnected
-    const afterStatus = await page.evaluate(() => (window as any).ToDoSync.getStatus());
-    expect(afterStatus.state).toBe('synced');
+    // Remote changes will no longer arrive in realtime: must not show green
+    const status = await page.evaluate(() => (window as any).ToDoSync.getStatus());
+    expect(status.state).toBe('reconnecting');
+
+    await page.evaluate(() => window.ToDoSync._test!.stopRealtimeRecovery());
+  });
+
+  test('while realtime is down, periodically pulls from server and resubscribes (#78)', async ({ page }) => {
+    await setupPage(page);
+
+    await page.evaluate(() => {
+      const w = window as any;
+      w.SYNC_SUPABASE_URL = 'http://test';
+      w.SYNC_SUPABASE_ANON_KEY = 'test';
+      w.SYNC_API_URL = 'http://test';
+      w._fetchCalls = [];
+      window.fetch = function(...args: Parameters<typeof fetch>) {
+        w._fetchCalls.push(String(args[0]));
+        return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }));
+      };
+      // Fake Supabase client that records channel lifecycle calls
+      w._channelLog = [];
+      const fakeClient = {
+        realtime: {},
+        channel(topic: string) {
+          w._channelLog.push('channel:' + topic);
+          const ch: any = {
+            on() { return ch; },
+            subscribe(cb: (s: string) => void) { w._channelLog.push('subscribe'); w._lastSubscribeCb = cb; return ch; },
+          };
+          return ch;
+        },
+        removeChannel() { w._channelLog.push('removeChannel'); return Promise.resolve('ok'); },
+      };
+      window.ToDoSync._test!.setAccessTokenOverride('test-token');
+      window.ToDoSync._test!.setSupabaseClient(fakeClient);
+      window.ToDoSync._test!.setRealtimeRecoveryMs(300);
+      window.ToDoSync._test!.setSyncEnabled(true);
+      window.ToDoSync._test!.handleChannelStatus('SUBSCRIBED');
+      w._fetchCalls = [];
+      window.ToDoSync._test!.handleChannelStatus('CLOSED');
+    });
+
+    // Recovery should poll the server and try to resubscribe
+    await expect.poll(async () => page.evaluate(() =>
+      (window as any)._fetchCalls.filter((u: string) => u.includes('/api/events')).length
+    ), { timeout: 3000 }).toBeGreaterThanOrEqual(2);
+
+    const log = await page.evaluate(() => (window as any)._channelLog);
+    expect(log.filter((l: string) => l === 'subscribe').length).toBeGreaterThanOrEqual(1);
+
+    // Once the new channel reports SUBSCRIBED, recovery stops and status is green
+    await page.evaluate(() => (window as any)._lastSubscribeCb('SUBSCRIBED'));
+    const after = await page.evaluate(() => ({
+      recovering: window.ToDoSync._test!.isRecoveringRealtime(),
+      state: (window as any).ToDoSync.getStatus().state,
+    }));
+    expect(after.recovering).toBe(false);
+    expect(after.state).toBe('synced');
+  });
+
+  test('realtime (re)subscribe triggers a catch-up pull for events missed while disconnected (#78)', async ({ page }) => {
+    await setupPage(page);
+
+    await page.evaluate(() => {
+      const w = window as any;
+      w.SYNC_SUPABASE_URL = 'http://test';
+      w.SYNC_SUPABASE_ANON_KEY = 'test';
+      w.SYNC_API_URL = 'http://test';
+      window.ToDoSync._test!.setAccessTokenOverride('test-token');
+      window.ToDoSync._test!.setSyncEnabled(true);
+      w._fetchCalls = [];
+      window.fetch = function(...args: Parameters<typeof fetch>) {
+        w._fetchCalls.push(String(args[0]));
+        return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }));
+      };
+      window.ToDoSync._test!.handleChannelStatus('SUBSCRIBED');
+    });
+
+    await expect.poll(async () => page.evaluate(() =>
+      (window as any)._fetchCalls.filter((u: string) => u.includes('/api/events?since=')).length
+    ), { timeout: 4000 }).toBeGreaterThanOrEqual(1);
+  });
+
+  test('tab becoming visible triggers a sync (#78)', async ({ page }) => {
+    await setupPage(page);
+
+    await page.evaluate(() => {
+      const w = window as any;
+      w.SYNC_SUPABASE_URL = 'http://test';
+      w.SYNC_SUPABASE_ANON_KEY = 'test';
+      w.SYNC_API_URL = 'http://test';
+      window.ToDoSync._test!.setAccessTokenOverride('test-token');
+      window.ToDoSync._test!.setSyncEnabled(true);
+      w._fetchCalls = [];
+      window.fetch = function(...args: Parameters<typeof fetch>) {
+        w._fetchCalls.push(String(args[0]));
+        return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }));
+      };
+      window.ToDoSync._test!.handleVisibilityChange();
+    });
+
+    await expect.poll(async () => page.evaluate(() =>
+      (window as any)._fetchCalls.filter((u: string) => u.includes('/api/events?since=')).length
+    ), { timeout: 4000 }).toBeGreaterThanOrEqual(1);
   });
 
   test('failed sync cycle keeps reconnecting status', async ({ page }) => {
@@ -632,10 +740,14 @@ declare global {
       _test?: {
         setSyncEnabled: (val: boolean) => void;
         setAccessTokenOverride: (token: string | null) => void;
-        setLastSyncOk: (val: boolean) => void;
-        lastSyncOk: () => boolean;
+        handleChannelStatus: (status: string) => void;
+        setSupabaseClient: (client: unknown) => void;
+        setRealtimeRecoveryMs: (ms: number) => void;
+        isRecoveringRealtime: () => boolean;
+        stopRealtimeRecovery: () => void;
         triggerEventSync: () => Promise<void>;
         handleOnline: () => void;
+        handleVisibilityChange: () => void;
         isSyncing: () => boolean;
         isSyncPending: () => boolean;
         pullEvents: () => Promise<void>;

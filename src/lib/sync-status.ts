@@ -18,7 +18,6 @@ export interface SyncStatusInput {
   isSyncing: boolean;
   syncPending: boolean;
   retryCount: number;
-  lastSyncOk: boolean;
   maxRetries: number;
   baseRetryMs: number;
   maxRetryMs: number;
@@ -31,7 +30,9 @@ export function computeSyncStatus(input: SyncStatusInput): SyncStatus {
     const delay = Math.min(input.baseRetryMs * Math.pow(2, input.retryCount - 1), input.maxRetryMs);
     return { state: 'error', retryCount: input.retryCount, maxRetries: input.maxRetries, nextRetryMs: delay };
   }
-  if (input.syncEnabled && !input.realtimeConnected && !input.lastSyncOk) return { state: 'reconnecting' };
+  // Without a live realtime channel, remote changes stop arriving, so we can't
+  // claim to be synced even if the last HTTP pull succeeded (see #78).
+  if (input.syncEnabled && !input.realtimeConnected) return { state: 'reconnecting' };
   if (input.isSyncing || input.syncPending) return { state: 'syncing' };
   return { state: 'synced' };
 }

@@ -7,7 +7,6 @@ async function setSyncState(page: any, opts: {
   syncing?: boolean;
   retryCount?: number;
   realtimeConnected?: boolean;
-  lastSyncOk?: boolean;
 }) {
   await page.evaluate((o: any) => {
     const t = (window as any).ToDoSync._test;
@@ -15,7 +14,6 @@ async function setSyncState(page: any, opts: {
     if (o.syncing !== undefined) t.setIsSyncing(o.syncing);
     if (o.retryCount !== undefined) t.setRetryCount(o.retryCount);
     if (o.realtimeConnected !== undefined) t.setRealtimeConnected(o.realtimeConnected);
-    if (o.lastSyncOk !== undefined) t.setLastSyncOk(o.lastSyncOk);
     t.notifyStatus();
   }, opts);
 }

@@ -117,6 +117,7 @@ Note: Sections move with all their children when reordered.
 - Conflicts resolved by Last-Write-Wins on a per-field basis
 - Fractional indexing for ordering (allows insertions without reindexing)
 - Realtime updates pushed to other connected devices
+- Sync status indicator: green "Synced" only while live updates are connected; grey "Reconnecting…" while the live connection is down (the app keeps catching up in the background and reconnects automatically); grey "Offline"; red "Sync error" on failures
 
 ## Test Mode
 
