@@ -57,3 +57,10 @@ Parallelism: after #117, #118 and #121 can run concurrently. After #119, #120 an
 - **@vercel/node 42 — upgraded.** Used only for `VercelRequest`/`VercelResponse` types; type-check output is unchanged (same 2 pre-existing errors). The Vercel runtime builder is separate.
 - **vitest 5** is also available (not in this issue's scope); left on 4.x.
 - The `sync-e2e-api` Playwright tests need a local Supabase and fail without one (same on main); not related to these upgrades.
+
+## Dev-dependency security alerts (#160)
+
+- `npm audit` reported 39 vulnerabilities, all dev-scope (`npm audit --omit=dev` is 0), nearly all transitive inside `vercel` / `@vercel/node` plus `workbox-build` -> `glob` -> `minimatch`. The newest `vercel` (69.5.1) and `@vercel/node` (42.0.0) still pull in vulnerable versions, so bumping alone does not clear them.
+- Fixed with `overrides` in `package.json` (tar, undici, path-to-regexp, @fastify/busboy, ajv, semver, smol-toml, js-yaml, zod, minimatch, glob). `npm audit` now reports 0.
+- Verified: `npm run build`, vitest, and the Playwright suite pass; `vercel dev` starts and serves `/api/*` with the overrides (tar 8, etc.). The `sync-e2e-api` test still needs a local Supabase (unchanged).
+- Revisit the overrides when `vercel` / `@vercel/node` ship fixed ranges; remove any that become redundant.
