@@ -878,6 +878,9 @@ body {
 }
 
 .context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: none;
   border: none;
   text-align: left;
@@ -896,4 +899,9 @@ body {
 .context-menu button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.context-menu .menu-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
 }

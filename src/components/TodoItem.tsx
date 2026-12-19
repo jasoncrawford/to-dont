@@ -125,18 +125,21 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
   const menuItems = [
     ...(viewMode !== 'done' ? [{
       label: todo.important ? 'Mark not important' : 'Mark important',
+      icon: 'important' as const,
       onSelect: () => onImportantChange(todo.id, !todo.important),
     }] : []),
     {
       label: todo.completed ? 'Mark not done' : 'Mark done',
+      icon: todo.completed ? 'undone' as const : 'done' as const,
       onSelect: () => { actions.flushPendingSaves(); actions.toggleComplete(todo.id); },
     },
     {
       label: 'Archive',
+      icon: 'archive' as const,
       disabled: !todo.completed || todo.archived,
       onSelect: () => actions.archiveTodo(todo.id),
     },
-    { label: 'Delete', onSelect: () => actions.deleteTodo(todo.id) },
+    { label: 'Delete', icon: 'delete' as const, onSelect: () => actions.deleteTodo(todo.id) },
   ];
 
   const handleCheckboxClick = useCallback((e: React.MouseEvent) => {
