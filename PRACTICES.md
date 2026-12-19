@@ -30,6 +30,7 @@ to-dont/
 │   │   └── fractional-index.js  # Fractional indexing for ordering
 │   ├── components/
 │   │   ├── TodoItem.tsx    # Checkbox, contenteditable text, actions, drag handle
+│   │   ├── ContextMenu.tsx # Item action menu (⋯ button / right-click), portal-rendered
 │   │   ├── SectionItem.tsx # Section headers with levels
 │   │   ├── TodoList.tsx    # Active/Done views
 │   │   ├── NewItemInput.tsx
