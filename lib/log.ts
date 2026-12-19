@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-type Handler = (req: VercelRequest, res: VercelResponse) => Promise<void>;
+type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
 
 export function withLogging(handler: Handler): Handler {
   return async (req, res) => {
