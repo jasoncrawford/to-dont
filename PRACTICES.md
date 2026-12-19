@@ -15,7 +15,7 @@
 to-dont/
 ├── index.html              # Shell HTML with <div id="root">
 ├── styles.css              # All styling
-├── vite.config.js          # Vite config (React, PWA, static assets, API proxy)
+├── vite.config.mjs         # Vite config (React, PWA, static assets, API proxy)
 ├── .env.example            # Required env vars template
 ├── src/
 │   ├── main.tsx            # Entry point, renders <App />
