@@ -64,3 +64,10 @@ Parallelism: after #117, #118 and #121 can run concurrently. After #119, #120 an
 - Fixed with `overrides` in `package.json` (tar, undici, path-to-regexp, @fastify/busboy, ajv, semver, smol-toml, js-yaml, zod, minimatch, glob). `npm audit` now reports 0.
 - Verified: `npm run build`, vitest, and the Playwright suite pass; `vercel dev` starts and serves `/api/*` with the overrides (tar 8, etc.). The `sync-e2e-api` test still needs a local Supabase (unchanged).
 - Revisit the overrides when `vercel` / `@vercel/node` ship fixed ranges; remove any that become redundant.
+
+## TypeScript 7 adoption (#159)
+
+- `api/tsconfig.json` moved from `module: CommonJS` / `moduleResolution: node` (removed in TS 7) to `Node16`/`Node16`. The root `package.json` has no `"type"`, so files remain CommonJS. TS 7 also defaults `rootDir` to the tsconfig directory, so `rootDir: ".."` is set so the shared `../lib` sources are in scope.
+- `withLogging`'s `Handler` type now returns `Promise<unknown>`, fixing the 2 pre-existing `api/` type errors.
+- Added `npm run typecheck` (root + api `tsc --noEmit`) and a CI step in `test.yml`.
+- `typescript` bumped to `^7.1.2`.
