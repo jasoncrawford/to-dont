@@ -72,6 +72,9 @@ npm run build
 
 # Run tests
 npm test
+
+# Type-check root + api (also runs in CI)
+npm run typecheck
 ```
 
 ## Files to Read First
