@@ -10,6 +10,7 @@ import {
   getStoredTodos,
   setVirtualTime,
   CMD,
+  clickMenuItem,
 } from './helpers';
 
 test.describe('Core Todo Functionality', () => {
@@ -358,8 +359,7 @@ test.describe('Core Todo Functionality', () => {
 
       // Make it important first
       const todoItem = page.locator('.todo-item').first();
-      await todoItem.hover();
-      await todoItem.locator('.important-btn').click();
+      await clickMenuItem(todoItem, /^Mark (not )?important$/);
       await expect(todoItem).toHaveClass(/important-level-/);
 
       const textEl = page.locator('.todo-item .text').first();
@@ -389,8 +389,7 @@ test.describe('Core Todo Functionality', () => {
 
       // Click the button to turn OFF importance
       const todo = page.locator('.todo-item').first();
-      await todo.hover();
-      await todo.locator('.important-btn').click();
+      await clickMenuItem(todo, /^Mark (not )?important$/);
 
       stored = await getStoredTodos(page);
       expect(stored[0].important).toBe(false);
