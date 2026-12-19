@@ -156,4 +156,4 @@ if (viewMode === 'done') {
 
 ## Dependabot cadence
 
-`.github/dependabot.yml` runs monthly (npm and GitHub Actions) so a paused project doesn't accumulate stale PRs. The `vite`, `react`, `supabase` and `types` groups are kept; all other minor/patch npm updates arrive in one `minor-and-patch` PR, and minor/patch Action bumps in one `actions` PR. Majors of `vite`, `@vitejs/*`, `react`, `react-dom` and `@types/react*` are ignored; upgrade them deliberately and remove the `ignore` entry when doing so.
+`.github/dependabot.yml` runs weekly (npm and GitHub Actions). To keep the PR count down, the `vite`, `react`, `supabase` and `types` groups are kept; all other minor/patch npm updates arrive in one `minor-and-patch` PR, and minor/patch Action bumps in one `actions` PR. Major versions are deliberately not ignored: we want to know when they're available. They arrive as separate PRs (or inside their package group); review them on their own schedule and close or leave open any that aren't worth adopting yet.

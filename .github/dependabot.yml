@@ -2,9 +2,9 @@ version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
-    # Monthly, so a project paused for months doesn't pile up stale PRs.
     schedule:
-      interval: "monthly"
+      interval: "weekly"
+      day: "monday"
     # Dependabot assigns each dependency to the first group that matches,
     # so the specific groups come before the catch-all minor/patch group.
     groups:
@@ -26,31 +26,17 @@ updates:
         patterns:
           - "@types/*"
       # Everything else: all minor/patch updates in a single PR.
-      # Majors of other packages still arrive as individual PRs.
+      # Major updates are not grouped here: they arrive as their own PRs so we
+      # hear about them and can decide when to adopt each.
       minor-and-patch:
         update-types:
           - "minor"
           - "patch"
-    # Framework majors are adopted deliberately (see docs/2026-12-16-dependency-refresh.md),
-    # not via Dependabot. Remove an entry here when ready to upgrade.
-    ignore:
-      - dependency-name: "vite"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@vitejs/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react-dom"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
     groups:
       actions:
         patterns:
