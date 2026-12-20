@@ -63,11 +63,11 @@ test.describe('Undo/Redo', () => {
 
     // Mark important
     await toggleImportant(page, 'My task');
-    await expect(page.locator('.important-btn.active')).toHaveCount(1);
+    await expect(page.locator('.todo-item[class*="important-level-"]')).toHaveCount(1);
 
     // Undo
     await page.keyboard.press(`${CMD}+z`);
-    await expect(page.locator('.important-btn.active')).toHaveCount(0, { timeout: 2000 });
+    await expect(page.locator('.todo-item[class*="important-level-"]')).toHaveCount(0, { timeout: 2000 });
   });
 
   test('should undo exclamation-mark importance in one step', async ({ page }) => {
@@ -78,11 +78,11 @@ test.describe('Undo/Redo', () => {
     await textEl.click();
     await textEl.press('End');
     await textEl.pressSequentially('!');
-    await expect(page.locator('.important-btn.active')).toHaveCount(1);
+    await expect(page.locator('.todo-item[class*="important-level-"]')).toHaveCount(1);
 
     // Single undo should revert both the text and the importance
     await page.keyboard.press(`${CMD}+z`);
-    await expect(page.locator('.important-btn.active')).toHaveCount(0, { timeout: 2000 });
+    await expect(page.locator('.todo-item[class*="important-level-"]')).toHaveCount(0, { timeout: 2000 });
     await expect(page.locator('.todo-item .text').first()).toHaveText('My task', { timeout: 2000 });
   });
 

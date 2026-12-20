@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 
 // Meta on macOS, Control on Linux/Windows
 export const CMD = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -98,15 +98,19 @@ export async function completeTodo(page: Page, text: string) {
 
 export async function toggleImportant(page: Page, text: string) {
   const todo = await getTodoByText(page, text);
-  await todo.hover();
-  await todo.locator('.important-btn').click();
+  await clickMenuItem(todo, /^Mark (not )?important$/);
 }
 
 export async function deleteTodo(page: Page, text: string) {
   const todo = await getTodoByText(page, text);
+  await clickMenuItem(todo, 'Delete');
+}
+
+/** Open an item's context menu via its menu button and click an entry. */
+export async function clickMenuItem(todo: Locator, label: string | RegExp) {
   await todo.hover();
-  // Delete button has × text, no specific class
-  await todo.locator('.actions button:has-text("×")').click();
+  await todo.locator('.menu-btn').click();
+  await todo.page().locator('.context-menu').getByRole('menuitem', { name: label }).click();
 }
 
 export async function getStoredTodos(page: Page) {

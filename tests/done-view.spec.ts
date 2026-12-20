@@ -186,8 +186,10 @@ test.describe('Done View', () => {
 
       await page.locator('#doneViewBtn').click();
 
-      const importantBtn = page.locator('.todo-item .important-btn');
-      await expect(importantBtn).toHaveCount(0);
+      const todo = page.locator('.todo-item').first();
+      await todo.hover();
+      await todo.locator('.menu-btn').click();
+      await expect(page.locator('.context-menu').getByRole('menuitem', { name: /important/ })).toHaveCount(0);
     });
   });
 
