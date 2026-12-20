@@ -55,5 +55,9 @@
     "zod": "^4.6.7",
     "minimatch": "^11.0.19",
     "glob": "^14.0.9"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }

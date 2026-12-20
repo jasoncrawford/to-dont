@@ -71,3 +71,10 @@ Parallelism: after #117, #118 and #121 can run concurrently. After #119, #120 an
 - `withLogging`'s `Handler` type now returns `Promise<unknown>`, fixing the 2 pre-existing `api/` type errors.
 - Added `npm run typecheck` (root + api `tsc --noEmit`) and a CI step in `test.yml`.
 - `typescript` bumped to `^7.1.2`.
+
+## Install-script allowlist (#166)
+
+- Newer npm skips dependency install scripts unless listed in `allowScripts` and warns about unlisted ones. Recorded name-only `false` (deny) entries for both packages via `npm install-scripts deny esbuild fsevents`; `npm ci` no longer warns.
+- **esbuild** (via `@vercel/node`, `vite`): the postinstall only validates/optimizes the binary; the native binary comes from `@esbuild/<platform>`. `npx esbuild --version` -> 0.27.0 and `npm run build` works without it.
+- **fsevents** (optional macOS-only dep of vite/rollup): ships a prebuilt `fsevents.node` that loads without the script. Not installed on Linux (CI, devcontainer).
+- If a future dependency adds an install script, decide explicitly with `npm install-scripts approve|deny <pkg>` rather than leaving the warning.
