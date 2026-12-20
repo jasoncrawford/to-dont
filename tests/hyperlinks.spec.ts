@@ -427,5 +427,40 @@ test.describe('Hyperlink Support', () => {
 
       expect(popup.url()).toContain('example.com');
     });
+
+    test('right-click on link shows browser menu, does not open or alter link', async ({ page }) => {
+      await page.evaluate(() => {
+        const id = crypto.randomUUID();
+        window.EventLog.emitItemCreated(id, {
+          text: 'Visit <a href="https://example.com" target="_blank" rel="noopener">here</a>',
+          position: 'n',
+        });
+        window.render();
+      });
+
+      await page.waitForSelector('.todo-item .text a');
+
+      // Record popups and whether the contextmenu event was default-prevented
+      // (if it was, the browser's native link menu would be suppressed).
+      let popups = 0;
+      page.on('popup', () => { popups++; });
+      await page.evaluate(() => {
+        (window as any).__ctxPrevented = null;
+        window.addEventListener('contextmenu', e => {
+          (window as any).__ctxPrevented = e.defaultPrevented;
+        });
+      });
+
+      await page.locator('.todo-item .text a').click({ button: 'right' });
+      await page.waitForTimeout(400);
+
+      expect(popups).toBe(0);
+      expect(await page.evaluate(() => (window as any).__ctxPrevented)).toBe(false);
+      await expect(page.locator('.context-menu')).toHaveCount(0);
+
+      const stored = await getStoredTodos(page);
+      expect(stored[0].text).toContain('<a href="https://example.com"');
+      await expect(page.locator('.todo-item .text a')).toHaveText('here');
+    });
   });
 });

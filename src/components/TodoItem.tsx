@@ -110,14 +110,19 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
 
     const target = e.target as HTMLElement;
     const anchor = target.closest('a');
-    if (anchor) {
+    // Only a plain primary click opens a link. Right-click (and Ctrl-click,
+    // which is right-click on macOS) falls through to the browser's link menu.
+    if (anchor && e.button === 0 && !e.ctrlKey) {
       e.preventDefault();
       window.open(anchor.href, '_blank');
     }
   }, [touchProps.getSwipedItemId, touchProps.closeSwipe, todo.id]);
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('.swipe-actions-tray')) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('.swipe-actions-tray')) return;
+    // On a link, let the browser show its native menu (Copy Link, etc.)
+    if (target.closest('.text a')) return;
     e.preventDefault();
     setMenuPos({ x: e.clientX, y: e.clientY });
   }, []);
