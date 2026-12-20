@@ -31,6 +31,7 @@ to-dont/
 │   ├── components/
 │   │   ├── TodoItem.tsx    # Checkbox, contenteditable text, actions, drag handle
 │   │   ├── ContextMenu.tsx # Item action menu (⋯ button / right-click), portal-rendered
+│   │   ├── LinkEditor.tsx  # Cmd+K URL popup, portal-rendered (escapes item fade opacity)
 │   │   ├── SectionItem.tsx # Section headers with levels
 │   │   ├── TodoList.tsx    # Active/Done views
 │   │   ├── NewItemInput.tsx
