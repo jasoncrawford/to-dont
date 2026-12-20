@@ -6,7 +6,10 @@ import { sanitizeHTML } from '../lib/sanitize';
 import { beginGroup, endGroup } from '../lib/undo-manager';
 
 import { LinkEditor } from './LinkEditor';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu, MenuIcon } from './ContextMenu';
+import type { ContextMenuItem } from './ContextMenu';
+import { SnoozePicker } from './SnoozePicker';
+import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeTime, formatSnoozeHint } from '../lib/snooze';
 import type { TodoActions } from '../hooks/useTodoActions';
 import type { TouchProps } from './TodoList';
 
@@ -30,7 +33,8 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
   const divRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [linkEditorState, setLinkEditorState] = useState<LinkEditorState | null>(null);
-  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number; submenu?: string } | null>(null);
+  const [pickerPos, setPickerPos] = useState<{ x: number; y: number } | null>(null);
 
   // Sync text from props to DOM on every render when not focused.
   useLayoutEffect(() => {
@@ -61,18 +65,22 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
     initExclamationCount(todo.text);
   }, []);
 
+  const snoozed = isSnoozed(todo, now);
+  const clockStart = getClockStart(todo);
+
   // Build className
   let className = 'todo-item';
   if (todo.completed && viewMode !== 'done') className += ' completed';
   if (todo.indented) className += ' indented';
+  if (snoozed && !todo.completed) className += ' snoozed';
   if (!todo.completed && !todo.archived && todo.important) {
-    className += ` important-level-${getImportanceLevel(todo.createdAt, now)}`;
+    className += ` important-level-${snoozed ? 1 : getImportanceLevel(clockStart, now)}`;
   }
 
-  // Fade opacity
+  // Fade opacity (snoozed items haven't started their clock yet)
   let style: React.CSSProperties | undefined;
-  if (!todo.completed && !todo.archived && !todo.important) {
-    style = { opacity: Math.max(0.2, getFadeOpacity(todo.createdAt, now)) };
+  if (!todo.completed && !todo.archived && !todo.important && !snoozed) {
+    style = { opacity: Math.max(0.2, getFadeOpacity(clockStart, now)) };
   }
 
   const handleDivClick = useCallback((e: React.MouseEvent) => {
@@ -127,7 +135,25 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
     setMenuPos({ x: e.clientX, y: e.clientY });
   }, []);
 
-  const menuItems = [
+  // Snoozed items can only be unsnoozed; changing the time is a separate feature (#180)
+  const canSnooze = viewMode !== 'done' && !todo.completed && !snoozed;
+  const snoozeSubmenu = canSnooze ? [
+    ...getSnoozeOptions(now).map(opt => ({
+      label: opt.label,
+      hint: formatSnoozeHint(opt.until, now),
+      onSelect: () => { actions.flushPendingSaves(); actions.snoozeTodo(todo.id, opt.until); },
+    })),
+    {
+      label: 'Pick a date…',
+      divider: true,
+      onSelect: () => {
+        const r = divRef.current?.getBoundingClientRect();
+        setPickerPos({ x: r ? r.left + 40 : 40, y: r ? r.bottom + 4 : 40 });
+      },
+    },
+  ] : [];
+
+  const menuItems: ContextMenuItem[] = [
     ...(viewMode !== 'done' ? [{
       label: todo.important ? 'Mark not important' : 'Mark important',
       icon: 'important' as const,
@@ -144,6 +170,12 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       disabled: !todo.completed || todo.archived,
       onSelect: () => actions.archiveTodo(todo.id),
     },
+    ...(canSnooze ? [{ label: 'Snooze', icon: 'snooze' as const, submenu: snoozeSubmenu }] : []),
+    ...(snoozed ? [{
+      label: 'Unsnooze',
+      icon: 'unsnooze' as const,
+      onSelect: () => { actions.flushPendingSaves(); actions.unsnoozeTodo(todo.id); },
+    }] : []),
     { label: 'Delete', icon: 'delete' as const, onSelect: () => actions.deleteTodo(todo.id) },
   ];
 
@@ -380,7 +412,9 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
           onKeyDown={handleTextKeyDown}
           onMouseDown={handleTextMouseDown}
         />
-        <span className="date">{formatDate(todo.createdAt, now)}</span>
+        <span className="date" title={snoozed ? 'Returns' : undefined}>
+          {viewMode === 'snoozed' && snoozed ? formatSnoozeTime(todo.snoozedUntil!, now) : formatDate(todo.createdAt, now)}
+        </span>
         <div className="actions">
           <button
             className="menu-btn"
@@ -403,6 +437,34 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
               !
             </button>
           )}
+          {canSnooze && (
+            <button
+              className="swipe-btn-snooze"
+              aria-label="Snooze"
+              onClick={(e) => {
+                e.stopPropagation();
+                touchProps.closeSwipe();
+                const r = divRef.current?.getBoundingClientRect();
+                setMenuPos({ x: r ? r.left + 40 : 40, y: r ? r.bottom : 40, submenu: 'Snooze' });
+              }}
+            >
+              <MenuIcon name="snooze" />
+            </button>
+          )}
+          {snoozed && (
+            <button
+              className="swipe-btn-unsnooze"
+              aria-label="Unsnooze"
+              onClick={(e) => {
+                e.stopPropagation();
+                touchProps.closeSwipe();
+                actions.flushPendingSaves();
+                actions.unsnoozeTodo(todo.id);
+              }}
+            >
+              <MenuIcon name="unsnooze" />
+            </button>
+          )}
           <button
             className="swipe-btn-delete"
             onClick={(e) => { e.stopPropagation(); touchProps.closeSwipe(); actions.deleteTodo(todo.id); }}
@@ -412,7 +474,26 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
         </div>
       </div>
       {menuPos && (
-        <ContextMenu x={menuPos.x} y={menuPos.y} items={menuItems} onClose={() => setMenuPos(null)} />
+        <ContextMenu
+          x={menuPos.x}
+          y={menuPos.y}
+          items={menuItems}
+          initialSubmenu={menuPos.submenu}
+          onClose={() => setMenuPos(null)}
+        />
+      )}
+      {pickerPos && (
+        <SnoozePicker
+          x={pickerPos.x}
+          y={pickerPos.y}
+          now={now}
+          onSubmit={(until) => {
+            setPickerPos(null);
+            actions.flushPendingSaves();
+            actions.snoozeTodo(todo.id, until);
+          }}
+          onClose={() => setPickerPos(null)}
+        />
       )}
       {linkEditorState && (
         <LinkEditor

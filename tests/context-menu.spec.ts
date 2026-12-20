@@ -14,7 +14,7 @@ test.describe('Item context menu', () => {
     const menu = page.locator('.context-menu');
     await expect(menu).toBeVisible();
     await expect(menu.locator('button')).toHaveText([
-      'Mark important', 'Mark done', 'Archive', 'Delete',
+      'Mark important', 'Mark done', 'Archive', 'Snooze', 'Delete',
     ]);
     await expect(menu.getByText('Archive')).toBeDisabled();
   });

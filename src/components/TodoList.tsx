@@ -4,6 +4,7 @@ import { formatDayHeader, getDayKey } from '../utils';
 import { TodoItemComponent } from './TodoItem';
 import { SectionItemComponent } from './SectionItem';
 import type { TodoActions } from '../hooks/useTodoActions';
+import { isSnoozed } from '../lib/snooze';
 
 export interface TouchProps {
   handleTouchStartForDrag: (itemId: string, div: HTMLElement, isSection: boolean, touch: { clientX: number; clientY: number }) => void;
@@ -60,6 +61,30 @@ export function TodoList({
     );
   }
 
+  if (viewMode === 'snoozed') {
+    // Snoozed view: snoozed items, soonest to return first
+    const snoozedItems = todos
+      .filter(t => !t.archived && t.type !== 'section' && isSnoozed(t, now))
+      .sort((a, b) => a.snoozedUntil! - b.snoozedUntil!);
+
+    return (
+      <div id="todoList" className="snoozed-view">
+        {snoozedItems.map(item => (
+          <TodoItemComponent
+            key={item.id}
+            todo={item}
+            viewMode={viewMode}
+            now={now}
+            actions={actions}
+            onKeyDown={onKeyDown}
+            onDragStart={onItemDragStart}
+            touchProps={touchProps}
+          />
+        ))}
+      </div>
+    );
+  }
+
   if (viewMode === 'done') {
     // Done view: completed items grouped by day
     const completedItems = todos
@@ -101,7 +126,7 @@ export function TodoList({
   if (viewMode === 'important') {
     // Important view: non-archived important items, with section headers shown
     // only when they have important items under them
-    const nonArchived = todos.filter(t => !t.archived);
+    const nonArchived = todos.filter(t => !t.archived && !isSnoozed(t, now));
     const importantItems: TodoItemType[] = [];
     let pendingL1: TodoItemType | null = null;
     let pendingL2: TodoItemType | null = null;
@@ -153,7 +178,7 @@ export function TodoList({
   }
 
   // Active view
-  const activeItems = todos.filter(t => !t.archived);
+  const activeItems = todos.filter(t => !t.archived && !isSnoozed(t, now));
 
   return (
     <div id="todoList">

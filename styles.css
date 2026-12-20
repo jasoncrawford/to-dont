@@ -26,6 +26,14 @@
   --color-link: #1a73e8;
   --link-underline: rgba(0, 0, 0, 0.3);
   --shadow-dropdown: rgba(0, 0, 0, 0.12);
+  /* Snooze: a gentle lavender family */
+  --snooze-text: #7461a8;
+  --snooze-accent: #7e57c2;
+  --snooze-accent-hover: #6c46b0;
+  --snooze-on-accent: white;
+  --snooze-hint: #9179c9;
+  --snooze-soft: #f3effa;
+  --snooze-soft-strong: #e7def6;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,6 +62,13 @@
     --color-link: #64b5f6;
     --link-underline: rgba(255, 255, 255, 0.3);
     --shadow-dropdown: rgba(0, 0, 0, 0.4);
+    --snooze-text: #b9a8e3;
+    --snooze-accent: #9d7fe0;
+    --snooze-accent-hover: #b096ea;
+    --snooze-on-accent: #17121f;
+    --snooze-hint: #a997dc;
+    --snooze-soft: #2a2438;
+    --snooze-soft-strong: #3a3050;
   }
 }
 
@@ -311,6 +326,11 @@ body {
 .todo-item .actions .important-btn.active {
   color: var(--color-important-btn);
 }
+
+/* Snoozed items: mild purple (important colors below still win) */
+.todo-item.snoozed .text { color: var(--snooze-text); }
+.todo-item.snoozed .date { color: var(--snooze-hint); }
+.todo-item.snoozed .checkbox { border-color: color-mix(in srgb, var(--snooze-accent) 45%, transparent); }
 
 /* Important item escalation */
 .todo-item.important-level-1 .text { color: var(--color-important-1); }
@@ -776,8 +796,13 @@ body {
   }
 
   .view-tab {
-    padding: 8px 10px;
+    padding: 8px 8px;
     font-size: 13px;
+  }
+
+  /* Make room for all view tabs: show only the sync dot (label is in its title) */
+  .sync-label {
+    display: none;
   }
 
   .link-editor {
@@ -904,4 +929,279 @@ body {
 .context-menu .menu-icon {
   flex-shrink: 0;
   color: var(--text-secondary);
+}
+
+.context-menu button.has-submenu::after {
+  content: '';
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-secondary);
+  border-top: 1.5px solid var(--text-secondary);
+  transform: rotate(45deg);
+}
+
+.context-menu button.submenu-open {
+  background: var(--bg-hover);
+}
+
+.context-submenu {
+  position: absolute;
+  min-width: 190px;
+  white-space: nowrap;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.context-submenu .menu-hint {
+  margin-left: auto;
+  padding-left: 20px;
+  font-size: 12.5px;
+  color: var(--snooze-hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-submenu button.divider-above {
+  margin-top: 4px;
+  position: relative;
+}
+
+.context-submenu button.divider-above::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 6px;
+  right: 6px;
+  border-top: 1px solid var(--border-light);
+}
+
+/* Pick-a-date snooze popover */
+.snooze-picker {
+  position: fixed;
+  z-index: 1000;
+  width: 272px;
+  padding: 14px 14px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  font-size: 14px;
+  animation: snooze-picker-in 0.14s ease-out;
+}
+
+@keyframes snooze-picker-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.snooze-picker button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.snooze-picker button:focus-visible {
+  outline: 2px solid var(--snooze-accent);
+  outline-offset: 1px;
+}
+
+.snooze-picker-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 8px 6px;
+}
+
+.snooze-picker-month {
+  flex: 1;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.snooze-picker-nav {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.snooze-picker-nav svg {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.snooze-picker-nav:hover:not(:disabled) { background: var(--bg-hover); }
+.snooze-picker-nav:disabled { opacity: 0.3; cursor: default; }
+
+.snooze-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 2px;
+  justify-items: center;
+}
+
+.snooze-picker-weekday {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  padding-bottom: 4px;
+}
+
+.snooze-picker-day {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.1s, color 0.1s;
+}
+
+.snooze-picker-day:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--snooze-soft);
+}
+
+.snooze-picker-day.today {
+  color: var(--snooze-accent);
+  font-weight: 700;
+}
+
+.snooze-picker-day:disabled {
+  color: var(--text-placeholder);
+  cursor: default;
+}
+
+.snooze-picker-day[aria-pressed="true"] {
+  background: var(--snooze-accent);
+  color: var(--snooze-on-accent);
+  font-weight: 600;
+}
+
+.snooze-picker-time-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-light);
+}
+
+.snooze-picker-time-input {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 10px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.1s, box-shadow 0.1s;
+}
+
+.snooze-picker-time-input:focus {
+  border-color: var(--snooze-accent);
+  box-shadow: 0 0 0 3px var(--snooze-soft-strong);
+}
+
+.snooze-picker-time-input[aria-invalid="true"] {
+  border-color: var(--color-error);
+  box-shadow: none;
+}
+
+.snooze-picker-quick-times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.snooze-picker .snooze-picker-time {
+  padding: 6px 0;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  transition: background 0.1s, color 0.1s;
+}
+
+.snooze-picker .snooze-picker-time:hover:not(:disabled) {
+  background: var(--snooze-soft);
+  color: var(--snooze-text);
+}
+
+.snooze-picker .snooze-picker-time[aria-pressed="true"] {
+  background: var(--snooze-soft-strong);
+  color: var(--snooze-accent);
+  font-weight: 600;
+}
+
+.snooze-picker .snooze-picker-time:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.snooze-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.snooze-picker-problem {
+  color: var(--text-tertiary);
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.snooze-picker-summary {
+  color: var(--snooze-text);
+  font-weight: 500;
+}
+
+.snooze-picker-summary-time {
+  margin-left: 6px;
+  color: var(--snooze-hint);
+  font-weight: 400;
+}
+
+.snooze-picker .snooze-picker-submit {
+  padding: 6px 16px;
+  border-radius: 8px;
+  background: var(--snooze-accent);
+  color: var(--snooze-on-accent);
+  font-weight: 600;
+  transition: background 0.1s;
+}
+
+.snooze-picker .snooze-picker-submit:hover:not(:disabled) {
+  background: var(--snooze-accent-hover);
+}
+
+.snooze-picker .snooze-picker-submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.swipe-actions-tray .swipe-btn-snooze,
+.swipe-actions-tray .swipe-btn-unsnooze {
+  background: var(--snooze-accent);
+}
+
+.swipe-actions-tray .swipe-btn-snooze .menu-icon,
+.swipe-actions-tray .swipe-btn-unsnooze .menu-icon {
+  width: 20px;
+  height: 20px;
 }

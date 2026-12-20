@@ -50,11 +50,19 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 
 ### CRDT Fields
 Each item tracks per-field timestamps for conflict resolution:
-- `textUpdatedAt`, `importantUpdatedAt`, `completedUpdatedAt`, `positionUpdatedAt`
+- `textUpdatedAt`, `importantUpdatedAt`, `completedUpdatedAt`, `positionUpdatedAt`, `snoozedUntilUpdatedAt`, `snoozeCountUpdatedAt`, etc.
 - Sync merges by taking the newer value for each field independently
 
+### Snooze
+- `snoozedUntil` (timestamp) hides an item until that time; `isSnoozed(item, now)` in `src/lib/snooze.ts` is derived, so no event fires when an item wakes
+- Fade/importance use `getClockStart(item)` = max(`createdAt`, `snoozedUntil`), so a returning item's clock restarts while `createdAt` is preserved. Unsnooze sets `snoozedUntil` to now
+- Code that walks the flat list for neighbors (Backspace merge, move up/down) must skip items hidden from Active (archived or snoozed)
+
 ### Views
+- **Important**: Important items (with their section headers)
 - **Active**: Working items, user-defined order, drag-and-drop enabled
+- **Snoozed**: Snoozed items, soonest return first
+- **Faded**: Auto-archived items that were never completed
 - **Done**: Completed items grouped by date, read-only
 
 ## Running the App

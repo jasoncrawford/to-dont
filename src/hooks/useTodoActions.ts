@@ -6,6 +6,7 @@ import {
 } from '../utils';
 import { sanitizeHTML, textLengthOfHTML } from '../lib/sanitize';
 import { pushUndo, isSaveSuppressed } from '../lib/undo-manager';
+import { isSnoozed, getClockStart } from '../lib/snooze';
 import type { TodoItem, ViewMode } from '../types';
 import type { PendingFocus } from './useFocusManager';
 
@@ -33,6 +34,20 @@ function positionBeforeSibling(todos: TodoItem[], siblingId: string): { parentId
   const idx = siblings.findIndex(t => t.id === siblingId);
   const before = idx > 0 ? siblings[idx - 1].position : null;
   return { parentId, position: generatePositionBetween(before, sibling.position) };
+}
+
+// Items hidden from the Active list (faded away or snoozed)
+function isHiddenFromActive(t: TodoItem, now: number): boolean {
+  return t.archived || isSnoozed(t, now);
+}
+
+// Nearest item above `idx` that is shown in the Active list
+function prevVisibleItem(todos: TodoItem[], idx: number): TodoItem | null {
+  const now = window.getVirtualNow();
+  for (let i = idx - 1; i >= 0; i--) {
+    if (!isHiddenFromActive(todos[i], now)) return todos[i];
+  }
+  return null;
 }
 
 function syncAndEmit() {
@@ -159,7 +174,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
   const deleteTodo = useCallback((id: string) => {
     const todos = loadTodos();
     const idx = todos.findIndex(t => t.id === id);
-    const prevItem = idx > 0 ? todos[idx - 1] : null;
+    const prevItem = prevVisibleItem(todos, idx);
     withUndo(
       { itemId: id },
       () => {
@@ -219,6 +234,12 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         ];
 
         if (newCompleted) {
+          // Finishing a snoozed item ends its snooze
+          const now = window.getVirtualNow();
+          if (isSnoozed(todo, now)) {
+            batch.push({ type: 'field_changed', itemId: id, field: 'snoozedUntil', value: now });
+          }
+
           const plainDiv = document.createElement('div');
           plainDiv.innerHTML = todo.text;
           const split = splitOnArrow(plainDiv.textContent || '');
@@ -384,7 +405,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     const idx = todos.findIndex(t => t.id === id);
 
     // For beforeFocus, we'll figure out the cursor position that will result
-    const prevItem = idx > 0 ? todos[idx - 1] : null;
+    const prevItem = prevVisibleItem(todos, idx);
 
     withUndo(
       { itemId: id, cursorPos: 0 },
@@ -404,7 +425,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         if (!latestItem) return;
         const latestIdx = latestTodos.findIndex(t => t.id === id);
 
-        if (latestIdx <= 0) {
+        if (!prevVisibleItem(latestTodos, latestIdx)) {
           pendingFocusRef.current = { itemId: id, cursorPos: 0 };
           notifyStateChange();
           return;
@@ -419,7 +440,8 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         }
 
         const updatedTodos = loadTodos();
-        const updatedPrev = updatedTodos[updatedTodos.findIndex(t => t.id === id) - 1];
+        const updatedPrev = prevVisibleItem(updatedTodos, updatedTodos.findIndex(t => t.id === id));
+        if (!updatedPrev) return;
         const cursorPos = textLengthOfHTML(updatedPrev.text);
         const mergedText = sanitizeHTML(updatedPrev.text + latestItem.text);
         window.EventLog.emitBatch([
@@ -566,7 +588,8 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         if (!item) return;
 
         const parentId = item.parentId || null;
-        const siblings = getSiblings(todos, parentId).filter(t => !t.archived);
+        const now = window.getVirtualNow();
+        const siblings = getSiblings(todos, parentId).filter(t => !isHiddenFromActive(t, now));
         const idx = siblings.findIndex(t => t.id === id);
         if (idx <= 0) return;
 
@@ -601,7 +624,8 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         if (!item) return;
 
         const parentId = item.parentId || null;
-        const siblings = getSiblings(todos, parentId).filter(t => !t.archived);
+        const now = window.getVirtualNow();
+        const siblings = getSiblings(todos, parentId).filter(t => !isHiddenFromActive(t, now));
         const idx = siblings.findIndex(t => t.id === id);
         if (idx === -1 || idx >= siblings.length - 1) return;
 
@@ -623,8 +647,8 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     const now = window.getVirtualNow();
     const toArchive = todos.filter(t => {
       if (t.type === 'section') return false;
-      if (t.important || t.completed || t.archived) return false;
-      return (now - t.createdAt) / (1000 * 60 * 60 * 24) >= 14;
+      if (t.important || t.completed || t.archived || isSnoozed(t, now)) return false;
+      return (now - getClockStart(t)) / (1000 * 60 * 60 * 24) >= 14;
     });
 
     if (toArchive.length > 0) {
@@ -643,6 +667,40 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         notifyStateChange();
       },
       { itemId: id },
+    );
+  }, []);
+
+  // Hide an item until `until`; when it returns, its clock restarts from then
+  const snoozeTodo = useCallback((id: string, until: number) => {
+    withUndo(
+      { itemId: id },
+      () => {
+        const todo = loadTodos().find(t => t.id === id);
+        if (!todo || todo.type === 'section' || todo.completed) return;
+        const events: Array<{ itemId: string; field: string; value: unknown }> = [
+          { itemId: id, field: 'snoozedUntil', value: until },
+          { itemId: id, field: 'snoozeCount', value: (todo.snoozeCount || 0) + 1 },
+        ];
+        if (todo.archived) events.push({ itemId: id, field: 'archived', value: false });
+        window.EventLog.emitFieldsChanged(events);
+        notifyStateChange();
+      },
+      null,
+    );
+  }, []);
+
+  // Return a snoozed item now, restarting its clock
+  const unsnoozeTodo = useCallback((id: string) => {
+    withUndo(
+      null,
+      () => {
+        const todo = loadTodos().find(t => t.id === id);
+        const now = window.getVirtualNow();
+        if (!todo || !isSnoozed(todo, now)) return;
+        window.EventLog.emitFieldChanged(id, 'snoozedUntil', now);
+        notifyStateChange();
+      },
+      null,
     );
   }, []);
 
@@ -716,6 +774,8 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     archiveOldItems,
     archiveCompleted,
     archiveTodo,
+    snoozeTodo,
+    unsnoozeTodo,
     reorderTodo,
   };
 }

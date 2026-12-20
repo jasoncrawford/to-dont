@@ -19,8 +19,20 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Escalation levels increase approximately every 3-4 days
 - This makes neglected important items increasingly hard to ignore
 
+### Snooze
+- A todo can be snoozed to a future date/time from its context menu (Snooze ›): This afternoon (3pm, only before 3pm), Tomorrow, 2 days, 3 days, This weekend (Saturday; not offered on weekends), Next week (Monday), 1 week, 2 weeks — all at 8am — or Pick a date… (calendar popover). Each preset shows its target in a lavender hint ("Tue", "Dec 27"); the default 8 AM time is left out, other times are shown ("3 PM")
+- The Pick a date… popover is a full month calendar (past days greyed out and disabled), a time field that accepts any typed time ("10:30", "3pm", "1430", "noon"; a bare 1–6 means PM), and quick-time buttons (8 AM, 12 PM, 3 PM, 6 PM) that fill the field. It opens on tomorrow at 8 AM; arrow keys move the day, Enter or double-clicking a day confirms, Escape cancels
+- Snoozed items are hidden from the Active and Important views and listed in the Snoozed view, soonest first, showing when they'll return ("Tomorrow", "Sat, Dec 26", or with a time when it isn't 8 AM)
+- When the time comes, the item reappears in its original place in the Active list. Its clock restarts: fading and importance escalation count from the return time, not from creation. The original creation date is kept and still shown
+- Snoozed items can be unsnoozed from the context menu, which returns them immediately (with a fresh clock). They don't offer Snooze again; changing the return time is tracked separately (#180)
+- Snoozed items are drawn in a mild purple (important ones keep their red)
+- Snoozing a faded item takes it out of the Faded view; it returns like any other snoozed item
+- Completed items and sections can't be snoozed; marking a snoozed item done also unsnoozes it
+- Each item counts how many times it has been snoozed (`snoozeCount`, not yet displayed)
+
 ### Views
 - **Active view**: Shows incomplete items in user-defined order, with completed items shown but struck through
+- **Snoozed view**: Shows snoozed items, sorted by return time, with the return time in the date column
 - **Faded view**: Shows archived (faded away) items that were never completed, sorted by archive date
 - **Done view**: Shows completed items grouped by completion date (Today, Yesterday, or date), in reverse chronological order
 
@@ -46,7 +58,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 ## User Interface
 
 ### Layout
-- Tab bar at top: Active | Faded | Done
+- Tab bar at top: Important | Active | Snoozed | Faded | Done (on narrow screens the sync status shows only its colored dot)
 - Todo list in the middle
 - New item input at bottom (Active view only)
 - "Archive completed" button (Active view only, when completed items exist)
@@ -55,7 +67,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Checkbox on left
 - Item text (editable)
 - Creation date on right
-- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Delete. Touch devices keep the swipe-to-reveal tray.
+- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Snooze › (submenu; not for done or already-snoozed items), Unsnooze (snoozed items only), Delete. Touch devices keep the swipe-to-reveal tray, which includes a snooze (moon) button that opens the Snooze submenu, or on snoozed items an unsnooze (sun) button.
 - Drag handle on hover (Active view only)
 
 ### Done View Specifics
@@ -109,14 +121,14 @@ Note: Sections move with all their children when reordered.
 ### Local Storage
 - Primary storage in localStorage for offline-first experience
 - Key: `decay-todos` (array of todo objects)
-- Key: `decay-todos-view-mode` (string: 'active', 'faded', or 'done')
+- Key: `decay-todos-view-mode` (string: 'important', 'active', 'snoozed', 'faded', or 'done')
 - Text auto-saves 300ms after typing stops (debounced)
 - Also saves on blur as fallback
 
 ### Cross-Device Sync
 - Syncs to Supabase
 - CRDT-inspired conflict resolution with per-field timestamps
-- Each field (text, important, completed, position) has its own timestamp
+- Each field (text, important, completed, position, snoozedUntil, snoozeCount, etc.) has its own timestamp
 - Conflicts resolved by Last-Write-Wins on a per-field basis
 - Fractional indexing for ordering (allows insertions without reindexing)
 - Realtime updates pushed to other connected devices
