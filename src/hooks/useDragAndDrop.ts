@@ -8,6 +8,8 @@ interface DragState {
   id: string;
   placeholder: HTMLElement;
   originalElements?: HTMLElement[];
+  // IDs of items dragged along with the main item (section descendants or sub-items)
+  groupIds?: string[];
   clone: HTMLElement;
   fixedX: number;
   offsetY: number;
@@ -29,56 +31,31 @@ const LONG_PRESS_MOVE_THRESHOLD = 10;
 const AUTO_SCROLL_ZONE = 60; // px from edge
 const AUTO_SCROLL_SPEED = 8; // px per frame
 
+function isIndentedTodo(el: Element | null): boolean {
+  return !!el && el.classList.contains('todo-item') && el.classList.contains('indented');
+}
+
+// The visible sub-items of a todo: the run of indented todos immediately following it
+function getSubItemElements(div: HTMLElement): HTMLElement[] {
+  if (isIndentedTodo(div)) return [];
+  const els: HTMLElement[] = [];
+  let next = div.nextElementSibling;
+  while (next && isIndentedTodo(next)) {
+    const el = next as HTMLElement;
+    if (el.style.display !== 'none') els.push(el);
+    next = el.nextElementSibling;
+  }
+  return els;
+}
+
 export function useDragAndDrop() {
   const dragStateRef = useRef<DragState | null>(null);
   const longPressRef = useRef<LongPressState | null>(null);
   const autoScrollRef = useRef<number | null>(null);
 
-  // Internal: set up item drag from coordinates
-  const initItemDrag = useCallback((clientX: number, clientY: number, itemId: string, div: HTMLElement, isTouch: boolean) => {
+  // Internal: drag an item together with other elements (section children or sub-items) as a block
+  const initGroupDrag = useCallback((clientY: number, itemId: string, div: HTMLElement, isTouch: boolean, isSection: boolean, groupElements: HTMLElement[]) => {
     const rect = div.getBoundingClientRect();
-
-    const clone = div.cloneNode(true) as HTMLElement;
-    clone.classList.add('drag-clone');
-    // Hide swipe tray in drag clone so buttons don't show through
-    clone.querySelectorAll('.swipe-actions-tray').forEach(el => (el as HTMLElement).style.display = 'none');
-    const pad = 16;
-    clone.style.width = (rect.width + pad * 2) + 'px';
-    clone.style.left = (rect.left - pad) + 'px';
-    clone.style.top = rect.top + 'px';
-    clone.style.paddingLeft = pad + 'px';
-    clone.style.paddingRight = pad + 'px';
-    document.body.appendChild(clone);
-
-    div.classList.add('placeholder');
-
-    // Prevent text selection during drag
-    document.body.style.userSelect = 'none';
-    document.body.style.webkitUserSelect = 'none';
-
-    dragStateRef.current = {
-      id: itemId,
-      placeholder: div,
-      clone: clone,
-      fixedX: rect.left - pad,
-      offsetY: clientY - rect.top,
-      isTouch,
-    };
-  }, []);
-
-  // Internal: set up section drag from coordinates
-  const initSectionDrag = useCallback((clientX: number, clientY: number, sectionId: string, div: HTMLElement, isTouch: boolean) => {
-    const rect = div.getBoundingClientRect();
-
-    const todos = loadTodos();
-    const descendantIds = getDescendantIds(todos, sectionId);
-    const allIds = [sectionId, ...descendantIds];
-
-    const groupElements: HTMLElement[] = [];
-    allIds.forEach(id => {
-      const el = document.querySelector(`[data-id="${id}"]`) as HTMLElement | null;
-      if (el) groupElements.push(el);
-    });
 
     const totalHeight = groupElements.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0);
 
@@ -124,16 +101,67 @@ export function useDragAndDrop() {
     document.body.style.webkitUserSelect = 'none';
 
     dragStateRef.current = {
-      id: sectionId,
+      id: itemId,
       placeholder: placeholderContainer,
       originalElements: groupElements,
+      groupIds: groupElements.map(el => el.dataset.id).filter((id): id is string => !!id && id !== itemId),
       clone: cloneContainer,
       fixedX: rect.left - pad,
       offsetY: clientY - rect.top,
-      isSection: true,
+      isSection,
       isTouch,
     };
   }, []);
+
+  // Internal: set up item drag from coordinates
+  const initItemDrag = useCallback((clientX: number, clientY: number, itemId: string, div: HTMLElement, isTouch: boolean) => {
+    const subItems = getSubItemElements(div);
+    if (subItems.length > 0) {
+      initGroupDrag(clientY, itemId, div, isTouch, false, [div, ...subItems]);
+      return;
+    }
+
+    const rect = div.getBoundingClientRect();
+
+    const clone = div.cloneNode(true) as HTMLElement;
+    clone.classList.add('drag-clone');
+    // Hide swipe tray in drag clone so buttons don't show through
+    clone.querySelectorAll('.swipe-actions-tray').forEach(el => (el as HTMLElement).style.display = 'none');
+    const pad = 16;
+    clone.style.width = (rect.width + pad * 2) + 'px';
+    clone.style.left = (rect.left - pad) + 'px';
+    clone.style.top = rect.top + 'px';
+    clone.style.paddingLeft = pad + 'px';
+    clone.style.paddingRight = pad + 'px';
+    document.body.appendChild(clone);
+
+    div.classList.add('placeholder');
+
+    // Prevent text selection during drag
+    document.body.style.userSelect = 'none';
+    document.body.style.webkitUserSelect = 'none';
+
+    dragStateRef.current = {
+      id: itemId,
+      placeholder: div,
+      clone: clone,
+      fixedX: rect.left - pad,
+      offsetY: clientY - rect.top,
+      isTouch,
+    };
+  }, [initGroupDrag]);
+
+  // Internal: set up section drag from coordinates
+  const initSectionDrag = useCallback((clientX: number, clientY: number, sectionId: string, div: HTMLElement, isTouch: boolean) => {
+    const todos = loadTodos();
+    const allIds = [sectionId, ...getDescendantIds(todos, sectionId)];
+    const groupElements: HTMLElement[] = [];
+    allIds.forEach(id => {
+      const el = document.querySelector(`[data-id="${id}"]`) as HTMLElement | null;
+      if (el) groupElements.push(el);
+    });
+    initGroupDrag(clientY, sectionId, div, isTouch, true, groupElements);
+  }, [initGroupDrag]);
 
   // Public: mouse drag start for items
   const startItemDrag = useCallback((e: React.MouseEvent, itemId: string, div: HTMLElement) => {
@@ -232,6 +260,7 @@ export function useDragAndDrop() {
     const todoList = document.getElementById('todoList');
     if (!todoList) return;
     const isDraggingSection = !!dragState.isSection;
+    const isDraggingTodoBlock = !isDraggingSection && !!dragState.originalElements;
 
     const items = Array.from(todoList.querySelectorAll('.todo-item, .section-header'))
       .filter(item => (item as HTMLElement).style.display !== 'none') as HTMLElement[];
@@ -259,12 +288,23 @@ export function useDragAndDrop() {
         } else {
           midY = rect.top + rect.height / 2;
         }
+      } else if (isDraggingTodoBlock && !isIndentedTodo(item)) {
+        // Use the midpoint of the target's whole block (itself plus its sub-items)
+        let bottom = rect.bottom;
+        for (const sub of getSubItemElements(item)) {
+          bottom = sub.getBoundingClientRect().bottom;
+        }
+        midY = (rect.top + bottom) / 2;
       } else {
         midY = rect.top + rect.height / 2;
       }
 
       if (clientY < midY) {
         if (isDraggingSection && !item.classList.contains('section-header')) {
+          continue;
+        }
+        // A todo block can't be dropped between another todo and its sub-items
+        if (isDraggingTodoBlock && isIndentedTodo(item)) {
           continue;
         }
         targetItem = item;
@@ -335,13 +375,14 @@ export function useDragAndDrop() {
 
       window.EventLog.emitFieldChanged(dragState.id, 'position', newPosition);
     } else {
+      const draggedIds = new Set([dragState.id, ...(dragState.groupIds ?? [])]);
       const allChildren = Array.from(todoList.children) as HTMLElement[];
       const placeholderIdx = allChildren.indexOf(dragState.placeholder);
 
       let targetId: string | null = null;
       for (let i = placeholderIdx + 1; i < allChildren.length; i++) {
         const el = allChildren[i];
-        if (el.dataset?.id && el.dataset.id !== dragState.id) {
+        if (el.dataset?.id && !draggedIds.has(el.dataset.id)) {
           targetId = el.dataset.id;
           break;
         }
@@ -350,7 +391,7 @@ export function useDragAndDrop() {
       let prevId: string | null = null;
       for (let i = placeholderIdx - 1; i >= 0; i--) {
         const el = allChildren[i];
-        if (el.dataset?.id && el.dataset.id !== dragState.id) {
+        if (el.dataset?.id && !draggedIds.has(el.dataset.id)) {
           prevId = el.dataset.id;
           break;
         }
@@ -369,8 +410,9 @@ export function useDragAndDrop() {
         }
       }
 
-      const newSiblings = getSiblings(todos, newParentId).filter(t => t.id !== dragState.id);
+      const newSiblings = getSiblings(todos, newParentId).filter(t => !draggedIds.has(t.id));
       let newPosition: string;
+      let nextPosition: string | null = null;
 
       if (targetId) {
         const targetIdx = newSiblings.findIndex(t => t.id === targetId);
@@ -378,6 +420,7 @@ export function useDragAndDrop() {
           const before = targetIdx > 0 ? newSiblings[targetIdx - 1].position : null;
           const after = newSiblings[targetIdx].position;
           newPosition = generatePositionBetween(before, after);
+          nextPosition = after;
         } else {
           const lastPos = newSiblings.length > 0 ? newSiblings[newSiblings.length - 1].position : null;
           newPosition = generatePositionBetween(lastPos, null);
@@ -392,6 +435,17 @@ export function useDragAndDrop() {
       ];
       if ((draggedItem.parentId || null) !== newParentId) {
         events.push({ itemId: dragState.id, field: 'parentId', value: newParentId });
+      }
+      // Sub-items follow the parent, in order, before the next sibling
+      let prevPosition = newPosition;
+      for (const subId of dragState.groupIds ?? []) {
+        const sub = todos.find(t => t.id === subId);
+        if (!sub) continue;
+        prevPosition = generatePositionBetween(prevPosition, nextPosition);
+        events.push({ itemId: subId, field: 'position', value: prevPosition });
+        if ((sub.parentId || null) !== newParentId) {
+          events.push({ itemId: subId, field: 'parentId', value: newParentId });
+        }
       }
       window.EventLog.emitFieldsChanged(events);
     }
@@ -418,7 +472,7 @@ export function useDragAndDrop() {
   }
 
   function cleanup(dragState: DragState) {
-    if (dragState.isSection) {
+    if (dragState.originalElements) {
       dragState.placeholder.remove();
       dragState.originalElements?.forEach(el => { el.style.display = ''; });
     } else {

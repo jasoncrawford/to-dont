@@ -40,7 +40,7 @@ to-dont/
 │   │   └── TestModePanel.tsx
 │   └── hooks/
 │       ├── useContentEditable.ts  # Blur save, paste, exclamation tracking
-│       ├── useDragAndDrop.ts      # Mouse-based reordering
+│       ├── useDragAndDrop.ts      # Mouse/touch reordering (sections and parent todos drag as blocks)
 │       ├── useFocusManager.ts     # Post-render focus via ref
 │       ├── useKeyboardNav.ts      # Shared arrow/cmd key handlers
 │       └── useTodoActions.ts      # All mutation functions via EventLog

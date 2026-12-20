@@ -86,6 +86,105 @@ test.describe('Reordering', () => {
     });
   });
 
+  test.describe('Drag and Drop - Sub-items', () => {
+    async function seed(page: import('@playwright/test').Page, items: Array<{ id: string; text: string; position: string; indented?: boolean }>) {
+      const now = Date.now();
+      await page.evaluate(({ items, now }) => {
+        const events = items.map(it => ({
+          id: crypto.randomUUID(), itemId: it.id, type: 'item_created', field: null,
+          value: { text: it.text, position: it.position, parentId: null, indented: !!it.indented },
+          timestamp: now, clientId: 'test', seq: 0,
+        }));
+        localStorage.setItem('decay-events', JSON.stringify(events));
+        localStorage.removeItem('decay-todos');
+        localStorage.setItem('decay-todos-view-mode', 'active');
+      }, { items, now });
+      await page.reload();
+      await page.waitForLoadState('domcontentloaded');
+      await expect(page.locator('#todoList .todo-item')).toHaveCount(items.length);
+    }
+
+    async function drag(page: import('@playwright/test').Page, fromText: string, toY: (box: { y: number; height: number }) => number, toText: string) {
+      const from = page.locator(`#todoList .todo-item:has(.text:text-is("${fromText}"))`);
+      const handle = await from.locator('.drag-handle').boundingBox();
+      const target = await page.locator(`#todoList .todo-item:has(.text:text-is("${toText}"))`).boundingBox();
+      if (!handle || !target) throw new Error('Could not get positions');
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2, toY(target), { steps: 10 });
+      await page.mouse.up();
+    }
+
+    async function storedOrder(page: import('@playwright/test').Page) {
+      const stored = await getStoredTodos(page);
+      return stored.filter((t: { archived?: boolean }) => !t.archived)
+        .map((t: { text: string; indented?: boolean }) => (t.indented ? '  ' : '') + t.text);
+    }
+
+    test('dragging a parent down brings its sub-items along', async ({ page }) => {
+      await seed(page, [
+        { id: 'p', text: 'Parent', position: 'c' },
+        { id: 'c1', text: 'Child 1', position: 'd', indented: true },
+        { id: 'c2', text: 'Child 2', position: 'e', indented: true },
+        { id: 'o', text: 'Other', position: 'f' },
+      ]);
+
+      await drag(page, 'Parent', b => b.y + b.height + 5, 'Other');
+
+      await expect(async () => {
+        expect(await storedOrder(page)).toEqual(['Other', 'Parent', '  Child 1', '  Child 2']);
+      }).toPass({ timeout: 5000 });
+      expect(await getTodoTexts(page)).toEqual(['Other', 'Parent', 'Child 1', 'Child 2']);
+    });
+
+    test('dragging a parent up brings its sub-items along', async ({ page }) => {
+      await seed(page, [
+        { id: 'o', text: 'Other', position: 'c' },
+        { id: 'p', text: 'Parent', position: 'd' },
+        { id: 'c1', text: 'Child 1', position: 'e', indented: true },
+        { id: 'c2', text: 'Child 2', position: 'f', indented: true },
+      ]);
+
+      await drag(page, 'Parent', b => b.y + 2, 'Other');
+
+      await expect(async () => {
+        expect(await storedOrder(page)).toEqual(['Parent', '  Child 1', '  Child 2', 'Other']);
+      }).toPass({ timeout: 5000 });
+    });
+
+    test('a block cannot be dropped in the middle of another block', async ({ page }) => {
+      await seed(page, [
+        { id: 'p', text: 'Parent', position: 'c' },
+        { id: 'c1', text: 'Child 1', position: 'd', indented: true },
+        { id: 'q', text: 'Other', position: 'e' },
+        { id: 'q1', text: 'Other child 1', position: 'f', indented: true },
+        { id: 'q2', text: 'Other child 2', position: 'g', indented: true },
+      ]);
+
+      // Drop just above "Other child 2" — the block should land after Other's whole block
+      await drag(page, 'Parent', b => b.y + 2, 'Other child 2');
+
+      await expect(async () => {
+        expect(await storedOrder(page)).toEqual(['Other', '  Other child 1', '  Other child 2', 'Parent', '  Child 1']);
+      }).toPass({ timeout: 5000 });
+    });
+
+    test('dragging a sub-item moves only that sub-item', async ({ page }) => {
+      await seed(page, [
+        { id: 'p', text: 'Parent', position: 'c' },
+        { id: 'c1', text: 'Child 1', position: 'd', indented: true },
+        { id: 'c2', text: 'Child 2', position: 'e', indented: true },
+        { id: 'o', text: 'Other', position: 'f' },
+      ]);
+
+      await drag(page, 'Child 1', b => b.y + b.height - 2, 'Child 2');
+
+      await expect(async () => {
+        expect(await storedOrder(page)).toEqual(['Parent', '  Child 2', '  Child 1', 'Other']);
+      }).toPass({ timeout: 5000 });
+    });
+  });
+
   test.describe('Drag and Drop - Sections', () => {
     test('should drag section with its children', async ({ page }) => {
       // Set up two root-level sections with children via events (tree structure)
