@@ -38,7 +38,7 @@ async function dayKey(page: Page, days: number): Promise<string> {
 async function wakeAt(page: Page, days: number, hour: number): Promise<number> {
   return page.evaluate(([days, hour]) => {
     const n = new Date(window.getVirtualNow());
-    return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days, hour).getTime();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days, Math.floor(hour), Math.round((hour % 1) * 60)).getTime();
   }, [days, hour]);
 }
 
@@ -202,7 +202,8 @@ test.describe('Snooze', () => {
   test('Pick a date opens a calendar with no text entry, defaulting to tomorrow 8 AM', async ({ page }) => {
     const picker = await openCustom(page, 'Task A');
     await expect(picker).toBeVisible();
-    await expect(picker.locator('input')).toHaveCount(0);
+    await expect(picker.locator('input[type="datetime-local"], input[type="date"]')).toHaveCount(0);
+    await expect(picker.getByLabel('Time', { exact: true })).toHaveValue(/^8:00\s?AM$/);
     const tomorrow = await dayKey(page, 1);
     await expect(picker.locator(`[data-date="${tomorrow}"]`)).toHaveAttribute('aria-pressed', 'true');
     await expect(picker.getByRole('button', { name: '8 AM' })).toHaveAttribute('aria-pressed', 'true');
@@ -252,6 +253,42 @@ test.describe('Snooze', () => {
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
     expect((await stored(page, 'Task A')).snoozedUntil).toBe(await wakeAt(page, 9, 8));
+  });
+
+  test('Date picker shows the whole current month, past days disabled', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    const firstOfMonth = (await dayKey(page, 0)).slice(0, 8) + '01';
+    const first = picker.locator(`[data-date="${firstOfMonth}"]`);
+    await expect(first).toHaveCount(1);
+    if (firstOfMonth !== await dayKey(page, 0)) await expect(first).toBeDisabled();
+  });
+
+  test('Date picker: type any time', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    const field = picker.getByLabel('Time', { exact: true });
+    await field.fill('10:45');
+    await expect(picker.locator('.snooze-picker-summary')).toContainText('10:45');
+    // Arrow keys in the field edit text rather than moving the day
+    await field.press('ArrowLeft');
+    await field.press('Enter');
+    await expect(picker).toHaveCount(0);
+    expect((await stored(page, 'Task A')).snoozedUntil).toBe(await wakeAt(page, 1, 10.75));
+  });
+
+  test('Date picker: quick times fill the time field', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    await picker.getByRole('button', { name: '6 PM' }).click();
+    await expect(picker.getByLabel('Time', { exact: true })).toHaveValue(/^6:00\s?PM$/);
+    await expect(picker.getByRole('button', { name: '6 PM' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Date picker: an unreadable time disables Snooze', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    await picker.getByLabel('Time', { exact: true }).fill('banana');
+    await expect(picker.getByRole('button', { name: 'Snooze', exact: true })).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await expect(picker).toBeVisible();
+    expect((await stored(page, 'Task A')).snoozedUntil).toBeNull();
   });
 
   test('Date picker closes on Escape without snoozing', async ({ page }) => {

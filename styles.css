@@ -1088,13 +1088,43 @@ body {
   font-weight: 600;
 }
 
-.snooze-picker .snooze-picker-times {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+.snooze-picker-time-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border-light);
+}
+
+.snooze-picker-time-input {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 10px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.1s, box-shadow 0.1s;
+}
+
+.snooze-picker-time-input:focus {
+  border-color: var(--snooze-accent);
+  box-shadow: 0 0 0 3px var(--snooze-soft-strong);
+}
+
+.snooze-picker-time-input[aria-invalid="true"] {
+  border-color: var(--color-error);
+  box-shadow: none;
+}
+
+.snooze-picker-quick-times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 
 .snooze-picker .snooze-picker-time {
@@ -1128,6 +1158,12 @@ body {
   justify-content: space-between;
   gap: 8px;
   margin-top: 14px;
+}
+
+.snooze-picker-problem {
+  color: var(--text-tertiary);
+  font-weight: 400;
+  font-size: 13px;
 }
 
 .snooze-picker-summary {

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { parseTimeOfDay } from '../lib/snooze';
 
 interface SnoozePickerProps {
   x: number;
@@ -9,9 +10,10 @@ interface SnoozePickerProps {
   onClose: () => void;
 }
 
-// Wake times offered for the chosen day
-const HOURS = [8, 12, 15, 18];
-const DEFAULT_HOUR = 8;
+// One-click times (minutes after midnight); any other time can be typed
+const QUICK_TIMES = [8 * 60, 12 * 60, 15 * 60, 18 * 60];
+const DEFAULT_TIME = 8 * 60;
+const END_OF_DAY = 24 * 60 - 1;
 
 interface Day { y: number; m: number; d: number }
 
@@ -23,8 +25,9 @@ function addDays(day: Day, n: number): Day {
   return dayFrom(new Date(day.y, day.m, day.d + n));
 }
 
-function at(day: Day, hour: number): number {
-  return new Date(day.y, day.m, day.d, hour).getTime();
+// Timestamp for `minutes` after midnight on `day`
+function at(day: Day, minutes: number): number {
+  return new Date(day.y, day.m, day.d, Math.floor(minutes / 60), minutes % 60).getTime();
 }
 
 function sameDay(a: Day, b: Day): boolean {
@@ -36,8 +39,10 @@ function dayKey(day: Day): string {
   return `${day.y}-${pad(day.m + 1)}-${pad(day.d)}`;
 }
 
-function hourLabel(hour: number): string {
-  return new Date(2000, 0, 1, hour).toLocaleTimeString([], { hour: 'numeric' });
+// "8:00 AM" for the field, "8 AM" for compact labels
+function timeLabel(minutes: number, compact = false): string {
+  const d = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
+  return d.toLocaleTimeString([], compact && minutes % 60 === 0 ? { hour: 'numeric' } : { hour: 'numeric', minute: '2-digit' });
 }
 
 // Weekday initials, Sunday first, in the user's locale
@@ -49,14 +54,13 @@ export function SnoozePicker({ x, y, now, onSubmit, onClose }: SnoozePickerProps
   const ref = useRef<HTMLDivElement>(null);
   const today = dayFrom(new Date(now));
   const [selected, setSelected] = useState<Day>(() => addDays(today, 1));
-  const [hour, setHour] = useState(DEFAULT_HOUR);
+  const [time, setTime] = useState<number | null>(DEFAULT_TIME);
+  const [timeText, setTimeText] = useState(() => timeLabel(DEFAULT_TIME));
   const [month, setMonth] = useState(() => ({ y: selected.y, m: selected.m }));
   const [pos, setPos] = useState({ left: x, top: y });
 
-  const isAvailable = (day: Day, h: number) => at(day, h) > now;
-  const dayAvailable = (day: Day) => HOURS.some(h => isAvailable(day, h));
-  const firstAvailableHour = (day: Day) => HOURS.find(h => isAvailable(day, h))!;
-  const until = at(selected, hour);
+  const dayAvailable = (day: Day) => at(day, END_OF_DAY) > now;
+  const until = time == null ? NaN : at(selected, time);
   const valid = until > now;
 
   useLayoutEffect(() => {
@@ -85,11 +89,20 @@ export function SnoozePicker({ x, y, now, onSubmit, onClose }: SnoozePickerProps
     ref.current?.querySelector<HTMLButtonElement>('.snooze-picker-day[aria-pressed="true"]')?.focus();
   }, [selected, month]);
 
+  const chooseTime = (minutes: number) => {
+    setTime(minutes);
+    setTimeText(timeLabel(minutes));
+  };
+
   const selectDay = (day: Day, focus = false) => {
     if (!dayAvailable(day)) return;
     setSelected(day);
     setMonth({ y: day.y, m: day.m });
-    if (!isAvailable(day, hour)) setHour(firstAvailableHour(day));
+    // Picking today with a time that has already passed: move to the next hour
+    if (time != null && at(day, time) <= now) {
+      const nextHour = (new Date(now).getHours() + 1) * 60;
+      if (nextHour <= END_OF_DAY) chooseTime(nextHour);
+    }
     focusSelected.current = focus;
   };
 
@@ -101,33 +114,43 @@ export function SnoozePicker({ x, y, now, onSubmit, onClose }: SnoozePickerProps
   const submit = () => { if (valid) onSubmit(until); };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    const inField = target.tagName === 'INPUT';
     const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
-    } else if (e.key in moves) {
+    } else if (e.key in moves && !inField) {
       e.preventDefault();
       selectDay(addDays(selected, moves[e.key]), true);
     } else if (e.key === 'Enter') {
-      // Enter on a nav button or time chip activates it; elsewhere it confirms
-      const target = e.target as HTMLElement;
+      // Enter on a nav button or quick time activates it; elsewhere it confirms
       if (target.matches('button') && !target.matches('.snooze-picker-day')) return;
       e.preventDefault();
       submit();
     }
   };
 
-  // Calendar cells for the visible month: leading blanks, then days.
-  // In the current month, weeks that are entirely past are left out.
+  // The whole visible month: leading blanks, then days (past ones disabled)
   const first = new Date(month.y, month.m, 1);
   const daysInMonth = new Date(month.y, month.m + 1, 0).getDate();
-  const atCurrentMonth = month.y === today.y && month.m === today.m;
-  const allCells: (Day | null)[] = [
+  const cells: (Day | null)[] = [
     ...Array(first.getDay()).fill(null),
     ...Array.from({ length: daysInMonth }, (_, i) => ({ y: month.y, m: month.m, d: i + 1 })),
   ];
-  const pastWeeks = atCurrentMonth ? Math.floor((first.getDay() + today.d - 1) / 7) : 0;
-  const cells = allCells.slice(pastWeeks * 7);
+  const atCurrentMonth = month.y === today.y && month.m === today.m;
+
+  let summary: React.ReactNode;
+  if (time == null) {
+    summary = <span className="snooze-picker-problem">Try 10:30 or 3pm</span>;
+  } else if (!valid) {
+    summary = <span className="snooze-picker-problem">That time has passed</span>;
+  } else {
+    summary = <>
+      {new Date(until).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+      <span className="snooze-picker-summary-time">{timeLabel(time, true)}</span>
+    </>;
+  }
 
   return createPortal(
     <div
@@ -172,7 +195,7 @@ export function SnoozePicker({ x, y, now, onSubmit, onClose }: SnoozePickerProps
               tabIndex={isSelected ? 0 : -1}
               disabled={!available}
               onClick={() => selectDay(day)}
-              onDoubleClick={() => available && onSubmit(at(day, isAvailable(day, hour) ? hour : firstAvailableHour(day)))}
+              onDoubleClick={() => { if (time != null && at(day, time) > now) onSubmit(at(day, time)); }}
             >
               {day.d}
             </button>
@@ -180,25 +203,38 @@ export function SnoozePicker({ x, y, now, onSubmit, onClose }: SnoozePickerProps
         })}
       </div>
 
-      <div className="snooze-picker-times" role="group" aria-label="Time">
-        {HOURS.map(h => (
-          <button
-            key={h}
-            className="snooze-picker-time"
-            aria-pressed={h === hour}
-            disabled={!isAvailable(selected, h)}
-            onClick={() => setHour(h)}
-          >
-            {hourLabel(h)}
-          </button>
-        ))}
+      <div className="snooze-picker-time-row">
+        <input
+          className="snooze-picker-time-input"
+          aria-label="Time"
+          aria-invalid={time == null}
+          value={timeText}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => {
+            setTimeText(e.target.value);
+            setTime(parseTimeOfDay(e.target.value));
+          }}
+          onFocus={(e) => e.target.select()}
+          onBlur={() => { if (time != null) setTimeText(timeLabel(time)); }}
+        />
+        <div className="snooze-picker-quick-times" role="group" aria-label="Quick times">
+          {QUICK_TIMES.map(t => (
+            <button
+              key={t}
+              className="snooze-picker-time"
+              aria-pressed={t === time}
+              disabled={at(selected, t) <= now}
+              onClick={() => chooseTime(t)}
+            >
+              {timeLabel(t, true)}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="snooze-picker-footer">
-        <span className="snooze-picker-summary">
-          {new Date(until).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
-          <span className="snooze-picker-summary-time">{hourLabel(hour)}</span>
-        </span>
+        <span className="snooze-picker-summary">{summary}</span>
         <button className="snooze-picker-submit" disabled={!valid} onClick={submit}>Snooze</button>
       </div>
     </div>,

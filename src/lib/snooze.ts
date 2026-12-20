@@ -92,3 +92,29 @@ export function formatSnoozeTime(until: number, nowMs: number): string {
   if (sameDay(date, startOfDay(now, 1))) return join('Tomorrow', time);
   return join(date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), time);
 }
+
+// Parse a typed time of day into minutes after midnight, or null.
+// Accepts "8", "8am", "8:30 pm", "14:00", "1430", "noon", "midnight".
+// Without am/pm, 1–6 are read as afternoon (nobody snoozes to 3 AM), 7–11 as
+// morning, 12 as noon, and 0 or 13–23 as 24-hour time.
+export function parseTimeOfDay(input: string): number | null {
+  // "8.30" means 8:30; other dots ("a.m.") are dropped
+  const s = input.trim().toLowerCase().replace(/(\d)\.(\d)/, '$1:$2').replace(/\./g, '');
+  if (s === 'noon') return 12 * 60;
+  if (s === 'midnight') return 0;
+  const match = s.match(/^(\d{1,2})(?::(\d{2})|(\d{2}))?\s*(a|am|p|pm)?$/);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] ?? match[3] ?? 0);
+  const meridiem = match[4]?.[0];
+  if (minute > 59) return null;
+  if (meridiem) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (meridiem === 'p' ? 12 : 0);
+  } else if (hour > 23) {
+    return null;
+  } else if (hour >= 1 && hour <= 6) {
+    hour += 12;
+  }
+  return hour * 60 + minute;
+}

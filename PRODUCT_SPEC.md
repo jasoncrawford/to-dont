@@ -21,7 +21,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 
 ### Snooze
 - A todo can be snoozed to a future date/time from its context menu (Snooze ›): This afternoon (3pm, only before 3pm), Tomorrow, 2 days, 3 days, This weekend (Saturday; not offered on weekends), Next week (Monday), 1 week, 2 weeks — all at 8am — or Pick a date… (calendar popover). Each preset shows its target in a lavender hint ("Tue", "Dec 27"); the default 8 AM time is left out, other times are shown ("3 PM")
-- The Pick a date… popover is a month calendar (past days disabled) plus time chips (8 AM, 12 PM, 3 PM, 6 PM). It opens on tomorrow at 8 AM; arrow keys move the day, Enter or double-click confirms, Escape cancels
+- The Pick a date… popover is a full month calendar (past days greyed out and disabled), a time field that accepts any typed time ("10:30", "3pm", "1430", "noon"; a bare 1–6 means PM), and quick-time buttons (8 AM, 12 PM, 3 PM, 6 PM) that fill the field. It opens on tomorrow at 8 AM; arrow keys move the day, Enter or double-clicking a day confirms, Escape cancels
 - Snoozed items are hidden from the Active and Important views and listed in the Snoozed view, soonest first, showing when they'll return ("Tomorrow", "Sat, Dec 26", or with a time when it isn't 8 AM)
 - When the time comes, the item reappears in its original place in the Active list. Its clock restarts: fading and importance escalation count from the return time, not from creation. The original creation date is kept and still shown
 - Snoozed items can be unsnoozed from the context menu, which returns them immediately (with a fresh clock). They don't offer Snooze again; changing the return time is tracked separately (#180)

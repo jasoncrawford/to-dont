@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeHint, formatSnoozeTime } from '../../src/lib/snooze';
+import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeHint, formatSnoozeTime, parseTimeOfDay } from '../../src/lib/snooze';
 import { projectState } from '../../lib/project-state';
 
 // Local-time timestamp helper (month is 1-based for readability)
@@ -184,5 +184,24 @@ describe('formatSnoozeTime', () => {
     const until = new Date(2026, 11, 16, 9 + 6, 30).getTime();
     const t = new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     expect(formatSnoozeTime(until, now)).toBe(t);
+  });
+});
+
+describe('parseTimeOfDay', () => {
+  // Returns minutes after midnight, or null
+  const hm = (h: number, m = 0) => h * 60 + m;
+
+  test.each([
+    ['8', hm(8)], ['8am', hm(8)], ['8 AM', hm(8)], ['8:30', hm(8, 30)], ['8.30', hm(8, 30)],
+    ['8:30 pm', hm(20, 30)], ['8:30p', hm(20, 30)], ['12pm', hm(12)], ['12 am', hm(0)],
+    ['12', hm(12)], ['3', hm(15)], ['3:15', hm(15, 15)], ['6', hm(18)], ['7', hm(7)], ['11', hm(11)],
+    ['14:00', hm(14)], ['1430', hm(14, 30)], ['930', hm(9, 30)], ['0', hm(0)], ['00:15', hm(0, 15)],
+    ['noon', hm(12)], ['midnight', hm(0)], ['  9:05 a.m. ', hm(9, 5)],
+  ])('%s', (input, expected) => {
+    expect(parseTimeOfDay(input)).toBe(expected);
+  });
+
+  test.each(['', 'abc', '25', '13pm', '8:60', '8:5', '99:00', '0am'])('rejects %s', (input) => {
+    expect(parseTimeOfDay(input)).toBeNull();
   });
 });
