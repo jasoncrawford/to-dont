@@ -19,8 +19,18 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Escalation levels increase approximately every 3-4 days
 - This makes neglected important items increasingly hard to ignore
 
+### Snooze
+- A todo can be snoozed to a future date/time from its context menu (Snooze ›): This afternoon (3pm, only before 3pm), Tomorrow, 2 days, 3 days, This weekend (Saturday; not offered on weekends), Next week (Monday), 1 week, 2 weeks — all at 8am — or Custom… (date/time picker)
+- Snoozed items are hidden from the Active and Important views and listed in the Snoozed view, soonest first, showing when they'll return
+- When the time comes, the item reappears in its original place in the Active list. Its clock restarts: fading and importance escalation count from the return time, not from creation. The original creation date is kept and still shown
+- Snoozed items can be unsnoozed from the context menu, which returns them immediately (with a fresh clock), or re-snoozed to a different time
+- Snoozing a faded item takes it out of the Faded view; it returns like any other snoozed item
+- Completed items and sections can't be snoozed
+- Each item counts how many times it has been snoozed (`snoozeCount`, not yet displayed)
+
 ### Views
 - **Active view**: Shows incomplete items in user-defined order, with completed items shown but struck through
+- **Snoozed view**: Shows snoozed items, sorted by return time, with the return time in the date column
 - **Faded view**: Shows archived (faded away) items that were never completed, sorted by archive date
 - **Done view**: Shows completed items grouped by completion date (Today, Yesterday, or date), in reverse chronological order
 
@@ -46,7 +56,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 ## User Interface
 
 ### Layout
-- Tab bar at top: Active | Faded | Done
+- Tab bar at top: Important | Active | Snoozed | Faded | Done (on narrow screens the sync status shows only its colored dot)
 - Todo list in the middle
 - New item input at bottom (Active view only)
 - "Archive completed" button (Active view only, when completed items exist)
@@ -55,7 +65,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Checkbox on left
 - Item text (editable)
 - Creation date on right
-- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Delete. Touch devices keep the swipe-to-reveal tray.
+- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Snooze › (submenu; not for done items), Unsnooze (snoozed items only), Delete. Touch devices keep the swipe-to-reveal tray, which includes a snooze button that opens the Snooze submenu.
 - Drag handle on hover (Active view only)
 
 ### Done View Specifics
@@ -109,14 +119,14 @@ Note: Sections move with all their children when reordered.
 ### Local Storage
 - Primary storage in localStorage for offline-first experience
 - Key: `decay-todos` (array of todo objects)
-- Key: `decay-todos-view-mode` (string: 'active', 'faded', or 'done')
+- Key: `decay-todos-view-mode` (string: 'important', 'active', 'snoozed', 'faded', or 'done')
 - Text auto-saves 300ms after typing stops (debounced)
 - Also saves on blur as fallback
 
 ### Cross-Device Sync
 - Syncs to Supabase
 - CRDT-inspired conflict resolution with per-field timestamps
-- Each field (text, important, completed, position) has its own timestamp
+- Each field (text, important, completed, position, snoozedUntil, snoozeCount, etc.) has its own timestamp
 - Conflicts resolved by Last-Write-Wins on a per-field basis
 - Fractional indexing for ordering (allows insertions without reindexing)
 - Realtime updates pushed to other connected devices

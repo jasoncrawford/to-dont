@@ -26,17 +26,19 @@ to-dont/
 │   ├── compat.ts           # Exposes globals on window for legacy script compat
 │   ├── lib/
 │   │   ├── event-log.js    # Event sourcing: local events → projected state
+│   │   ├── snooze.ts       # Snooze presets, isSnoozed, clock start (fade/importance reset)
 │   │   ├── sync.js         # Sync layer: push/pull events via Supabase
 │   │   └── fractional-index.js  # Fractional indexing for ordering
 │   ├── components/
 │   │   ├── TodoItem.tsx    # Checkbox, contenteditable text, actions, drag handle
-│   │   ├── ContextMenu.tsx # Item and section action menu (⋯ button / right-click), portal-rendered
+│   │   ├── ContextMenu.tsx # Item and section action menu (⋯ button / right-click) with submenus, portal-rendered
 │   │   ├── LinkEditor.tsx  # Cmd+K URL popup, portal-rendered (escapes item fade opacity)
+│   │   ├── SnoozePicker.tsx # Custom snooze date/time popover
 │   │   ├── SectionItem.tsx # Section headers with levels
-│   │   ├── TodoList.tsx    # Active/Done views
+│   │   ├── TodoList.tsx    # Important/Active/Snoozed/Faded/Done views
 │   │   ├── NewItemInput.tsx
 │   │   ├── ArchiveSection.tsx
-│   │   ├── ViewToggle.tsx  # Active/Done tabs + sync status
+│   │   ├── ViewToggle.tsx  # View tabs + sync status
 │   │   ├── SyncStatus.tsx  # Colored dot + label indicator
 │   │   └── TestModePanel.tsx
 │   └── hooks/

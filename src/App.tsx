@@ -13,6 +13,7 @@ import { NewItemInput } from './components/NewItemInput';
 import { TodoList } from './components/TodoList';
 import { Login } from './components/Login';
 import { getSupabaseClient } from './lib/supabase-client';
+import { isSnoozed } from './lib/snooze';
 
 export default function App() {
   useStateVersion(); // subscribe to state changes
@@ -86,8 +87,8 @@ export default function App() {
   const now = window.getVirtualNow();
 
   // Compute derived data
-  const activeItems = todos.filter(t => !t.archived);
-  const importantItems = todos.filter(t => !t.archived && !t.completed && t.important && t.type !== 'section');
+  const activeItems = todos.filter(t => !t.archived && !isSnoozed(t, now));
+  const importantItems = activeItems.filter(t => !t.completed && t.important && t.type !== 'section');
   const hasCompletedItems = todos.some(t => t.completed && !t.archived);
 
   return (

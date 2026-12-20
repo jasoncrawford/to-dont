@@ -38,6 +38,10 @@ export function projectState(events: ProjectEvent[]): any[] {
         archivedUpdatedAt: val.archivedUpdatedAt || event.timestamp,
         parentId: val.parentId !== undefined ? val.parentId : null,
         parentIdUpdatedAt: val.parentIdUpdatedAt || event.timestamp,
+        snoozedUntil: val.snoozedUntil ?? null,
+        snoozedUntilUpdatedAt: val.snoozedUntilUpdatedAt || event.timestamp,
+        snoozeCount: val.snoozeCount || 0,
+        snoozeCountUpdatedAt: val.snoozeCountUpdatedAt || event.timestamp,
       });
     } else if (event.type === 'field_changed') {
       const item = items.get(event.itemId);
@@ -95,6 +99,14 @@ export function projectState(events: ProjectEvent[]): any[] {
         case 'parentId':
           item.parentId = event.value;
           item.parentIdUpdatedAt = event.timestamp;
+          break;
+        case 'snoozedUntil':
+          item.snoozedUntil = event.value;
+          item.snoozedUntilUpdatedAt = event.timestamp;
+          break;
+        case 'snoozeCount':
+          item.snoozeCount = event.value;
+          item.snoozeCountUpdatedAt = event.timestamp;
           break;
       }
     } else if (event.type === 'item_deleted') {

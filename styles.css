@@ -776,8 +776,13 @@ body {
   }
 
   .view-tab {
-    padding: 8px 10px;
+    padding: 8px 8px;
     font-size: 13px;
+  }
+
+  /* Make room for all view tabs: show only the sync dot (label is in its title) */
+  .sync-label {
+    display: none;
   }
 
   .link-editor {
@@ -904,4 +909,78 @@ body {
 .context-menu .menu-icon {
   flex-shrink: 0;
   color: var(--text-secondary);
+}
+
+.context-menu button.has-submenu::after {
+  content: '';
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-secondary);
+  border-top: 1.5px solid var(--text-secondary);
+  transform: rotate(45deg);
+}
+
+.context-menu button.submenu-open {
+  background: var(--bg-hover);
+}
+
+.context-submenu {
+  position: absolute;
+  min-width: 190px;
+  white-space: nowrap;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.context-submenu .menu-hint {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Custom snooze date/time picker */
+.snooze-picker {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.snooze-picker input {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 6px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  color-scheme: light dark;
+}
+
+.snooze-picker button {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.swipe-actions-tray .swipe-btn-snooze {
+  background: #5c6bc0;
 }
