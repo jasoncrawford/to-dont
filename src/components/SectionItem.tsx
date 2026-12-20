@@ -1,8 +1,9 @@
-import React, { useRef, useCallback, useLayoutEffect } from 'react';
+import React, { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { TodoItem as TodoItemType, ViewMode } from '../types';
 import { getCursorOffset, splitHTMLAtCursor } from '../utils';
 import { useContentEditable } from '../hooks/useContentEditable';
 import { sanitizeHTML } from '../lib/sanitize';
+import { ContextMenu } from './ContextMenu';
 import type { TodoActions } from '../hooks/useTodoActions';
 import type { TouchProps } from './TodoList';
 
@@ -18,6 +19,7 @@ interface SectionItemProps {
 export function SectionItemComponent({ section, viewMode, actions, onKeyDown, onDragStart, touchProps }: SectionItemProps) {
   const divRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
 
   // Sync text from props to DOM on every render when not focused.
   useLayoutEffect(() => {
@@ -58,6 +60,16 @@ export function SectionItemComponent({ section, viewMode, actions, onKeyDown, on
       }
     }
   }, [touchProps.getSwipedItemId, touchProps.closeSwipe, touchProps.wasRecentlyClosed, section.id]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('.swipe-actions-tray')) return;
+    e.preventDefault();
+    setMenuPos({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const menuItems = [
+    { label: 'Delete', icon: 'delete' as const, onSelect: () => actions.deleteTodo(section.id) },
+  ];
 
   const handleTextKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     const div = divRef.current;
@@ -153,6 +165,7 @@ export function SectionItemComponent({ section, viewMode, actions, onKeyDown, on
       className={`section-header level-${section.level || 2}`}
       data-id={section.id}
       onClick={handleDivClick}
+      onContextMenu={handleContextMenu}
       onTouchStart={handleSectionTouchStart}
     >
       <div className="section-content" ref={contentRefCallback}>
@@ -175,10 +188,15 @@ export function SectionItemComponent({ section, viewMode, actions, onKeyDown, on
         />
         <div className="actions">
           <button
-            title="Delete section"
-            onClick={(e) => { e.stopPropagation(); actions.deleteTodo(section.id); }}
+            className="menu-btn"
+            title="Actions"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuPos({ x: r.left, y: r.bottom });
+            }}
           >
-            ×
+            ⋯
           </button>
         </div>
         <div className="swipe-actions-tray">
@@ -190,6 +208,9 @@ export function SectionItemComponent({ section, viewMode, actions, onKeyDown, on
           </button>
         </div>
       </div>
+      {menuPos && (
+        <ContextMenu x={menuPos.x} y={menuPos.y} items={menuItems} onClose={() => setMenuPos(null)} />
+      )}
     </div>
   );
 }

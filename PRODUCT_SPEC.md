@@ -28,6 +28,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Empty items can be converted to section headers by pressing Enter
 - Sections group related items visually
 - Two levels: Level 1 (prominent) and Level 2 (subtle, indented)
+- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu. Currently the only entry is Delete (deletes the header only; its items remain). Touch devices keep the swipe-to-reveal tray.
 - Sections and their children move together when reordered
 
 ### Indentation

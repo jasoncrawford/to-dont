@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupPage, addTodo, getStoredTodos, getTodoByText, completeTodo } from './helpers';
+import { setupPage, addTodo, getStoredTodos, getTodoByText, completeTodo, createSection, clickMenuItem } from './helpers';
 
 test.describe('Item context menu', () => {
   test.beforeEach(async ({ page }) => {
@@ -86,5 +86,36 @@ test.describe('Item context menu', () => {
     const todo = await getTodoByText(page, 'Menu task');
     await todo.locator('.text').click({ button: 'right' });
     await expect(page.locator('.context-menu button')).toHaveText(['Mark not done', 'Archive', 'Delete']);
+  });
+});
+
+test.describe('Section context menu', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupPage(page);
+    await createSection(page, 'My section');
+  });
+
+  test('menu button replaces the × button', async ({ page }) => {
+    const section = page.locator('.section-header');
+    await expect(section.locator('.actions button')).toHaveCount(1);
+    await expect(section.locator('.actions .menu-btn')).toHaveCount(1);
+  });
+
+  test('menu button opens menu with only Delete', async ({ page }) => {
+    const section = page.locator('.section-header');
+    await section.hover();
+    await section.locator('.menu-btn').click();
+    await expect(page.locator('.context-menu button')).toHaveText(['Delete']);
+  });
+
+  test('right-click opens the menu', async ({ page }) => {
+    await page.locator('.section-header .text').click({ button: 'right' });
+    await expect(page.locator('.context-menu')).toBeVisible();
+  });
+
+  test('Delete removes the section', async ({ page }) => {
+    await clickMenuItem(page.locator('.section-header'), 'Delete');
+    await expect(page.locator('.section-header')).toHaveCount(0);
+    expect((await getStoredTodos(page)).filter((t: { type?: string }) => t.type === 'section')).toHaveLength(0);
   });
 });
