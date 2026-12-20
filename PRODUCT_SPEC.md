@@ -34,6 +34,8 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Todos can be indented with Tab for visual grouping
 - Indented items appear nested under the item above them
 - Unindent with Shift+Tab
+- Dragging a todo brings its indented sub-items along as a block; a block can't be dropped between another todo and its sub-items
+- Dragging an indented item moves only that item
 
 ### Sequences
 - Items containing arrows (`->`, `-->`, `→`, etc.) represent sequential tasks
