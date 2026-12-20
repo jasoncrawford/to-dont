@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export type ContextMenuIcon = 'important' | 'done' | 'undone' | 'archive' | 'delete' | 'snooze' | 'unsnooze';
+export type ContextMenuIcon = 'important' | 'done' | 'doneYesterday' | 'undone' | 'archive' | 'delete' | 'snooze' | 'unsnooze';
 
 export interface ContextMenuSubItem {
   label: string;
@@ -31,6 +31,7 @@ interface ContextMenuProps {
 const ICON_PATHS: Record<ContextMenuIcon, React.ReactNode> = {
   important: <><path d="M12 4v10" /><circle cx="12" cy="19" r="0.6" /></>,
   done: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  doneYesterday: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18" /><path d="M8 3v4" /><path d="M16 3v4" /><path d="M8.5 15.5l2.5 2.5 4.5-4.5" /></>,
   undone: <><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></>,
   archive: <><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v11h14V8" /><path d="M10 12h4" /></>,
   delete: <><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /></>,

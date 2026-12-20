@@ -1,6 +1,6 @@
 import React, { useRef, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import type { TodoItem as TodoItemType, ViewMode } from '../types';
-import { formatDate, getFadeOpacity, getImportanceLevel, getCursorOffset, splitHTMLAtCursor } from '../utils';
+import { formatDate, formatTime, getFadeOpacity, getImportanceLevel, getCursorOffset, splitHTMLAtCursor } from '../utils';
 import { useContentEditable } from '../hooks/useContentEditable';
 import { sanitizeHTML } from '../lib/sanitize';
 import { beginGroup, endGroup } from '../lib/undo-manager';
@@ -164,6 +164,11 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       icon: todo.completed ? 'undone' as const : 'done' as const,
       onSelect: () => { actions.flushPendingSaves(); actions.toggleComplete(todo.id); },
     },
+    ...(!todo.completed ? [{
+      label: 'Mark done yesterday',
+      icon: 'doneYesterday' as const,
+      onSelect: () => { actions.flushPendingSaves(); actions.markDoneYesterday(todo.id); },
+    }] : []),
     {
       label: 'Archive',
       icon: 'archive' as const,
@@ -413,7 +418,12 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
           onMouseDown={handleTextMouseDown}
         />
         <span className="date" title={snoozed ? 'Returns' : undefined}>
-          {viewMode === 'snoozed' && snoozed ? formatSnoozeTime(todo.snoozedUntil!, now) : formatDate(todo.createdAt, now)}
+          {viewMode === 'snoozed' && snoozed
+            ? formatSnoozeTime(todo.snoozedUntil!, now)
+            // Done view is grouped by completion day, so show the time it was done
+            : viewMode === 'done' && todo.completedAt
+              ? formatTime(todo.completedAt)
+              : formatDate(todo.createdAt, now)}
         </span>
         <div className="actions">
           <button

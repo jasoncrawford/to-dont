@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupPage, addTodo, getStoredTodos, getTodoByText, completeTodo, createSection } from './helpers';
+import { setupPage, addTodo, getStoredTodos, getTodoByText, completeTodo, createSection, CMD } from './helpers';
 
 test.describe('Item context menu', () => {
   test.beforeEach(async ({ page }) => {
@@ -14,7 +14,7 @@ test.describe('Item context menu', () => {
     const menu = page.locator('.context-menu');
     await expect(menu).toBeVisible();
     await expect(menu.locator('button')).toHaveText([
-      'Mark important', 'Mark done', 'Archive', 'Snooze', 'Delete',
+      'Mark important', 'Mark done', 'Mark done yesterday', 'Archive', 'Snooze', 'Delete',
     ]);
     await expect(menu.getByText('Archive')).toBeDisabled();
   });
@@ -44,7 +44,7 @@ test.describe('Item context menu', () => {
   test('mark done toggles and relabels', async ({ page }) => {
     const todo = await getTodoByText(page, 'Menu task');
     await todo.locator('.text').click({ button: 'right' });
-    await page.locator('.context-menu').getByText('Mark done').click();
+    await page.locator('.context-menu').getByText('Mark done', { exact: true }).click();
     expect((await getStoredTodos(page))[0].completed).toBe(true);
     await todo.locator('.text').click({ button: 'right' });
     await expect(page.locator('.context-menu button').nth(1)).toHaveText('Mark not done');
@@ -86,6 +86,47 @@ test.describe('Item context menu', () => {
     const todo = await getTodoByText(page, 'Menu task');
     await todo.locator('.text').click({ button: 'right' });
     await expect(page.locator('.context-menu button')).toHaveText(['Mark not done', 'Archive', 'Delete']);
+  });
+
+  test('mark done yesterday completes the item at 6pm the previous day', async ({ page }) => {
+    const todo = await getTodoByText(page, 'Menu task');
+    await todo.locator('.text').click({ button: 'right' });
+    await page.locator('.context-menu').getByText('Mark done yesterday').click();
+    const stored = (await getStoredTodos(page))[0];
+    expect(stored.completed).toBe(true);
+    const expected = await page.evaluate(() => {
+      const w = window as unknown as { getVirtualNow?: () => number };
+      const d = new Date(w.getVirtualNow ? w.getVirtualNow() : Date.now());
+      d.setDate(d.getDate() - 1);
+      d.setHours(18, 0, 0, 0);
+      return d.getTime();
+    });
+    expect(stored.completedAt).toBe(expected);
+
+    await page.locator('#doneViewBtn').click();
+    await expect(page.locator('.day-header')).toHaveText(['Yesterday']);
+    const sixPm = await page.evaluate(() =>
+      new Date(2000, 0, 1, 18, 0).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+    await expect(page.locator('.todo-item .date')).toHaveText(sixPm);
+  });
+
+  test('mark done yesterday is not offered for done items', async ({ page }) => {
+    await completeTodo(page, 'Menu task');
+    const todo = await getTodoByText(page, 'Menu task');
+    await todo.locator('.text').click({ button: 'right' });
+    await expect(page.locator('.context-menu').getByText('Mark done yesterday')).toHaveCount(0);
+  });
+
+  test('undo reverts mark done yesterday', async ({ page }) => {
+    const todo = await getTodoByText(page, 'Menu task');
+    await todo.locator('.text').click({ button: 'right' });
+    await page.locator('.context-menu').getByText('Mark done yesterday').click();
+    expect((await getStoredTodos(page))[0].completed).toBe(true);
+    await page.keyboard.press(`${CMD}+z`);
+    await expect(page.locator('.todo-item.completed')).toHaveCount(0);
+    const stored = (await getStoredTodos(page))[0];
+    expect(stored.completed).toBe(false);
+    expect(stored.completedAt).toBeUndefined();
   });
 });
 

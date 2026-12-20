@@ -285,4 +285,39 @@ describe('projectState', () => {
     ]);
     expect(items[0].parentId).toBeNull();
   });
+
+  describe('completedAt override (mark done on a previous date)', () => {
+    test('completedAt event backdates the done time of a completed item', () => {
+      const items = projectState([
+        makeEvent('item_created', 'a', null, { text: 'A' }, 1000),
+        makeEvent('field_changed', 'a', 'completed', true, 5000),
+        makeEvent('field_changed', 'a', 'completedAt', 3000, 5000),
+      ]);
+      expect(items[0].completed).toBe(true);
+      expect(items[0].completedAt).toBe(3000);
+      expect(items[0].completedUpdatedAt).toBe(5000);
+    });
+
+    test('completedAt event is ignored if the item is not completed', () => {
+      const items = projectState([
+        makeEvent('item_created', 'a', null, { text: 'A' }, 1000),
+        makeEvent('field_changed', 'a', 'completedAt', 3000, 5000),
+      ]);
+      expect(items[0].completed).toBe(false);
+      expect(items[0].completedAt).toBeUndefined();
+    });
+
+    test('completedAt event older than the latest completed change is ignored', () => {
+      const items = projectState([
+        makeEvent('item_created', 'a', null, { text: 'A' }, 1000),
+        makeEvent('field_changed', 'a', 'completed', true, 5000),
+        makeEvent('field_changed', 'a', 'completedAt', 3000, 5000),
+        makeEvent('field_changed', 'a', 'completed', false, 6000),
+        makeEvent('field_changed', 'a', 'completed', true, 7000),
+        // Stale override arriving late from another device
+        makeEvent('field_changed', 'a', 'completedAt', 2000, 5500),
+      ]);
+      expect(items[0].completedAt).toBe(7000);
+    });
+  });
 });

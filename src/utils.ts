@@ -18,9 +18,13 @@ export function formatDate(timestamp: number, now: number): string {
   const isToday = date.toDateString() === nowDate.toDateString();
 
   if (isToday) {
-    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return formatTime(timestamp);
   }
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+export function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 export function formatDayHeader(timestamp: number, now: number): string {

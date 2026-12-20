@@ -71,6 +71,14 @@ export function projectState(events: ProjectEvent[]): any[] {
           }
           item.completedUpdatedAt = event.timestamp;
           break;
+        case 'completedAt':
+          // Backdates the done time (e.g. "Mark done yesterday"). Emitted in
+          // the same batch as completed=true; ignored if a later completed
+          // change has superseded it.
+          if (item.completed && event.timestamp >= item.completedUpdatedAt) {
+            item.completedAt = event.value;
+          }
+          break;
         case 'position':
           item.position = event.value;
           item.positionUpdatedAt = event.timestamp;
