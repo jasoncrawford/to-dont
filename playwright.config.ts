@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test';
 import { readFileSync } from 'fs';
+import { randomBytes } from 'crypto';
 
-// Load .env.test so test files can access env vars (e.g. SYNC_BEARER_TOKEN).
+// Load .env.test so test files can access env vars (e.g. SUPABASE_SCHEMA).
 // .env.test wins over inherited env vars, matching `env-cmd -f .env.test` in
 // the webServer commands below; otherwise a SUPABASE_URL exported by another
 // project's shell would point test files at a different database than the API.
@@ -10,6 +11,14 @@ for (const line of readFileSync('.env.test', 'utf-8').split('\n')) {
   if (match) {
     process.env[match[1]] = match[2];
   }
+}
+
+// The admin bearer token is not committed (issue #183). Generate one per run;
+// the webServer commands and worker processes inherit it from process.env, so
+// the API under test and the test files agree. Generated only once: this
+// config is re-evaluated in each worker, which already has the parent's value.
+if (!process.env.SYNC_BEARER_TOKEN) {
+  process.env.SYNC_BEARER_TOKEN = randomBytes(32).toString('hex');
 }
 
 const VITE_PORT = 8173;

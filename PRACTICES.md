@@ -51,7 +51,7 @@ to-dont/
 │   ├── events/             # Push/pull/delete events
 │   └── state/              # Server-side state projection
 ├── lib/                    # Shared backend utilities
-│   ├── auth.ts             # Bearer token auth
+│   ├── auth.ts             # JWT auth + admin bearer token (tests only)
 │   └── supabase.ts         # Database client
 ├── tests/                  # Playwright tests
 ├── migrations/             # Database migrations
@@ -113,6 +113,8 @@ Local Supabase (`npx supabase start`) uses its own port block, 544xx (API on `12
 
 Environment variables are read from `.env` (tracked) and `.env.local` (gitignored overrides). Sync config is injected at build time via Vite `define` and read by `compat.ts`.
 
+`SYNC_BEARER_TOKEN` is an admin token that bypasses per-user scoping (reads all users' events, writes as any user, `DELETE /api/events`). It exists for the e2e tests and is deliberately not committed: `playwright.config.ts` generates a random one per run. `lib/auth.ts` refuses it when `VERCEL_ENV=production` and ignores it unless it is at least 32 characters. To call the API by hand in dev, export a token of your own (e.g. `SYNC_BEARER_TOKEN=$(openssl rand -hex 32) npm run dev:api`); the e2e tests use an exported token instead of generating one.
+
 ## Sync Architecture
 
 ### Event Sourcing
@@ -162,7 +164,6 @@ if (viewMode === 'done') {
 
 - No keyboard shortcuts help in UI
 - Single-user (no collaboration features)
-- Bearer token auth (visible in page source)
 
 ## CI toolchain pins
 
