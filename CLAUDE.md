@@ -52,6 +52,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 Each item tracks per-field timestamps for conflict resolution:
 - `textUpdatedAt`, `importantUpdatedAt`, `completedUpdatedAt`, `positionUpdatedAt`, `snoozedUntilUpdatedAt`, `snoozeCountUpdatedAt`, etc.
 - Sync merges by taking the newer value for each field independently
+- `completedAt` normally comes from the `completed` event's timestamp. A `completedAt` field_changed event (emitted in the same batch as `completed: true`, e.g. by "Mark done yesterday") overrides it; it has no timestamp of its own and is ignored if a newer `completed` change exists
 
 ### Snooze
 - `snoozedUntil` (timestamp) hides an item until that time; `isSnoozed(item, now)` in `src/lib/snooze.ts` is derived, so no event fires when an item wakes

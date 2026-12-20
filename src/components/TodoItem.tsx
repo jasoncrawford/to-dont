@@ -164,6 +164,11 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       icon: todo.completed ? 'undone' as const : 'done' as const,
       onSelect: () => { actions.flushPendingSaves(); actions.toggleComplete(todo.id); },
     },
+    ...(!todo.completed ? [{
+      label: 'Mark done yesterday',
+      icon: 'doneYesterday' as const,
+      onSelect: () => { actions.flushPendingSaves(); actions.markDoneYesterday(todo.id); },
+    }] : []),
     {
       label: 'Archive',
       icon: 'archive' as const,

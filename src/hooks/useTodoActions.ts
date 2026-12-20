@@ -264,6 +264,27 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     );
   }, []);
 
+  // Mark an item done as of 6pm the previous day, so it shows up under
+  // "Yesterday" in the Done view.
+  const markDoneYesterday = useCallback((id: string) => {
+    withUndo(
+      { itemId: id },
+      () => {
+        const todo = loadTodos().find(t => t.id === id);
+        if (!todo || todo.completed) return;
+        const doneAt = new Date(window.getVirtualNow());
+        doneAt.setDate(doneAt.getDate() - 1);
+        doneAt.setHours(18, 0, 0, 0);
+        window.EventLog.emitBatch([
+          { type: 'field_changed', itemId: id, field: 'completed', value: true },
+          { type: 'field_changed', itemId: id, field: 'completedAt', value: doneAt.getTime() },
+        ]);
+        notifyStateChange();
+      },
+      { itemId: id },
+    );
+  }, []);
+
   const toggleImportant = useCallback((id: string) => {
     withUndo(
       { itemId: id },
@@ -759,6 +780,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     deleteTodo,
     deleteSection,
     toggleComplete,
+    markDoneYesterday,
     toggleImportant,
     insertTodoAfter,
     insertLineBefore,
