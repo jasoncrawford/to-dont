@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { setupPage, clickMenuItem, getStoredTodos, CMD } from './helpers';
 
-type Seed = { id: string; text: string; position: string; parentId?: string | null; level?: 1 | 2 };
+type Seed = { id: string; text: string; position: string; parentId?: string | null; level?: 1 | 2; archived?: boolean };
 
 /** Seed items via events. Items with `level` are sections. */
 async function seed(page: Page, items: Seed[]) {
@@ -12,6 +12,7 @@ async function seed(page: Page, items: Seed[]) {
       value: {
         text: it.text, position: it.position, parentId: it.parentId ?? null,
         ...(it.level ? { type: 'section', level: it.level } : {}),
+        ...(it.archived ? { completed: true, completedAt: now, archived: true, archivedAt: now } : {}),
       },
       timestamp: now, clientId: 'test', seq: 0,
     }));
@@ -150,5 +151,20 @@ test.describe('Deleting section headers', () => {
     await page.keyboard.press(`${CMD}+z`);
     await expect.poll(() => rows(page)).toEqual(beforeRows);
     expect(await structure(page)).toEqual(before);
+  });
+
+  test('Delete entire section keeps archived items that were in it', async ({ page }) => {
+    await seed(page, [
+      ...NESTED,
+      { id: 'y-old', text: 'Y archived', position: 'c', parentId: 'l1-y', archived: true },
+      { id: 'y2-old', text: 'Small Y archived', position: 'm', parentId: 'l2-y', archived: true },
+    ]);
+    await clickMenuItem(section(page, 'Big Y'), 'Delete entire section');
+    await expect.poll(() => rows(page)).toEqual(['# Big X', 'X1', '# Big Z', 'Z1']);
+    const ids = (await getStoredTodos(page)).map((t: { id: string }) => t.id);
+    expect(ids).toContain('y-old');
+    expect(ids).toContain('y2-old');
+    await page.locator('#doneViewBtn').click();
+    await expect(page.locator('.todo-item .text')).toHaveText(['Y archived', 'Small Y archived'], { useInnerText: true });
   });
 });
