@@ -1,10 +1,13 @@
 import { defineConfig } from '@playwright/test';
 import { readFileSync } from 'fs';
 
-// Load .env.test so test files can access env vars (e.g. SYNC_BEARER_TOKEN)
+// Load .env.test so test files can access env vars (e.g. SYNC_BEARER_TOKEN).
+// .env.test wins over inherited env vars, matching `env-cmd -f .env.test` in
+// the webServer commands below; otherwise a SUPABASE_URL exported by another
+// project's shell would point test files at a different database than the API.
 for (const line of readFileSync('.env.test', 'utf-8').split('\n')) {
   const match = line.match(/^(\w+)=(.*)$/);
-  if (match && !process.env[match[1]]) {
+  if (match) {
     process.env[match[1]] = match[2];
   }
 }
