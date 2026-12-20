@@ -111,7 +111,7 @@ export function SyncStatus() {
   }, [displayState]);
 
   return (
-    <div ref={containerRef} className="sync-status" onClick={handleClick}>
+    <div ref={containerRef} className="sync-status" title={label} onClick={handleClick}>
       <span className="sync-dot" style={{ backgroundColor: dotColor }} />
       <span className={`sync-label${labelFaded ? ' faded' : ''}`}>{label}</span>
       {detail && <span className={`sync-tooltip${tooltipVisible ? ' visible' : ''}`}>{detail}</span>}

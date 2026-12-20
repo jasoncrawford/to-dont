@@ -48,6 +48,13 @@ export function ViewToggle() {
           Active
         </button>
         <button
+          id="snoozedViewBtn"
+          className={`view-tab${viewMode === 'snoozed' ? ' active' : ''}`}
+          onClick={() => setViewMode('snoozed')}
+        >
+          Snoozed
+        </button>
+        <button
           id="fadedViewBtn"
           className={`view-tab${viewMode === 'faded' ? ' active' : ''}`}
           onClick={() => setViewMode('faded')}

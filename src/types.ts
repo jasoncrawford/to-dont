@@ -23,9 +23,13 @@ export interface TodoItem {
   indentedUpdatedAt: number;
   archivedUpdatedAt?: number;
   parentIdUpdatedAt?: number;      // CRDT timestamp for parentId
+  snoozedUntil?: number | null;    // Hidden until this time; afterwards, its clock restarts from here
+  snoozedUntilUpdatedAt?: number;
+  snoozeCount?: number;            // How many times the item has been snoozed
+  snoozeCountUpdatedAt?: number;
 }
 
-export type ViewMode = 'important' | 'active' | 'faded' | 'done';
+export type ViewMode = 'important' | 'active' | 'snoozed' | 'faded' | 'done';
 
 declare global {
   interface Window {
