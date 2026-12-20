@@ -298,6 +298,26 @@ test.describe('Snooze', () => {
     expect((await stored(page, 'Task A')).snoozedUntil).toBeNull();
   });
 
+  test('marking a snoozed item done also unsnoozes it', async ({ page }) => {
+    await snooze(page, 'Task A', /^2 weeks/);
+    await page.locator('#snoozedViewBtn').click();
+    await completeTodo(page, 'Task A');
+    await expect(page.locator('.todo-item')).toHaveCount(0);
+
+    const item = await stored(page, 'Task A');
+    const now = await page.evaluate(() => window.getVirtualNow());
+    expect(item.completed).toBe(true);
+    expect(item.snoozedUntil).toBeLessThanOrEqual(now);
+    expect(item.snoozeCount).toBe(1);
+
+    // Marking it not done later doesn't re-snooze it
+    await page.locator('#doneViewBtn').click();
+    const menu = await openMenu(page, 'Task A');
+    await menu.getByRole('menuitem', { name: 'Mark not done' }).click();
+    await page.locator('#activeViewBtn').click();
+    expect(await getTodoTexts(page)).toEqual(['Task A', 'Task B']);
+  });
+
   test('completed items cannot be snoozed', async ({ page }) => {
     await completeTodo(page, 'Task A');
     const menu = await openMenu(page, 'Task A');

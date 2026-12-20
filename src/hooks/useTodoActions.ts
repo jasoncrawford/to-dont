@@ -234,6 +234,12 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         ];
 
         if (newCompleted) {
+          // Finishing a snoozed item ends its snooze
+          const now = window.getVirtualNow();
+          if (isSnoozed(todo, now)) {
+            batch.push({ type: 'field_changed', itemId: id, field: 'snoozedUntil', value: now });
+          }
+
           const plainDiv = document.createElement('div');
           plainDiv.innerHTML = todo.text;
           const split = splitOnArrow(plainDiv.textContent || '');

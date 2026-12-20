@@ -27,7 +27,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Snoozed items can be unsnoozed from the context menu, which returns them immediately (with a fresh clock). They don't offer Snooze again; changing the return time is tracked separately (#180)
 - Snoozed items are drawn in a mild purple (important ones keep their red)
 - Snoozing a faded item takes it out of the Faded view; it returns like any other snoozed item
-- Completed items and sections can't be snoozed
+- Completed items and sections can't be snoozed; marking a snoozed item done also unsnoozes it
 - Each item counts how many times it has been snoozed (`snoozeCount`, not yet displayed)
 
 ### Views
