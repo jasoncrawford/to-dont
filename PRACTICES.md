@@ -106,6 +106,8 @@ npm run build
 
 `vercel dev` must be linked to the existing `to-dont` Vercel project. The e2e tests get this from `VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` in `.env.test`; for `npm run dev:api`, run `vercel link` once (or export the same two variables). Don't pass `--yes`: in an unlinked checkout it auto-creates a Vercel project named after the directory, which gets Git-connected and adds a second preview deployment to every PR, blocking merges on the required `to-dont` Preview check.
 
+Local Supabase (`npx supabase start`) uses its own port block, 544xx (API on `127.0.0.1:54421`, DB on 54422, Studio on 54423), not the CLI default 543xx, so it can run alongside other local Supabase projects. If you change a port in `supabase/config.toml`, update `SUPABASE_URL` in `.env`, `.env.test`, `.env.example` and the fallback in `tests/sync-e2e.spec.ts`; `tests/unit/supabase-ports.test.ts` checks that these match. Playwright loads `.env.test` over any inherited environment variables, so a `SUPABASE_URL` exported for another project doesn't redirect the tests.
+
 Environment variables are read from `.env` (tracked) and `.env.local` (gitignored overrides). Sync config is injected at build time via Vite `define` and read by `compat.ts`.
 
 ## Sync Architecture
