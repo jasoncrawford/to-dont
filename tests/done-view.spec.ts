@@ -296,4 +296,19 @@ test.describe('Done View', () => {
       expect(todoTexts).not.toContain('Task');
     });
   });
+
+  test.describe('Item time label', () => {
+    test('shows the completion time, not the creation date', async ({ page }) => {
+      await addTodo(page, 'Created earlier');
+      // Complete it 3 days after creation
+      await setVirtualTime(page, 3);
+      await completeTodo(page, 'Created earlier');
+      await page.locator('#doneViewBtn').click();
+
+      const stored = (await getStoredTodos(page))[0];
+      const expected = await page.evaluate((ts) =>
+        new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), stored.completedAt);
+      await expect(page.locator('.todo-item .date')).toHaveText(expected);
+    });
+  });
 });

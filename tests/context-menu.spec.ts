@@ -105,6 +105,9 @@ test.describe('Item context menu', () => {
 
     await page.locator('#doneViewBtn').click();
     await expect(page.locator('.day-header')).toHaveText(['Yesterday']);
+    const sixPm = await page.evaluate(() =>
+      new Date(2000, 0, 1, 18, 0).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+    await expect(page.locator('.todo-item .date')).toHaveText(sixPm);
   });
 
   test('mark done yesterday is not offered for done items', async ({ page }) => {

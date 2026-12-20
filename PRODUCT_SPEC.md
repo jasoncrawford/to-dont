@@ -66,7 +66,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 ### Item Display
 - Checkbox on left
 - Item text (editable)
-- Creation date on right
+- Creation date on right (in the Done view: the time the item was completed)
 - Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Mark done yesterday (only for items not yet done; records the done time as 6pm the previous day, so it appears under "Yesterday" in the Done view), Archive (enabled only for done items; the item stays done), Snooze › (submenu; not for done or already-snoozed items), Unsnooze (snoozed items only), Delete. Touch devices keep the swipe-to-reveal tray, which includes a snooze (moon) button that opens the Snooze submenu, or on snoozed items an unsnooze (sun) button.
 - Drag handle on hover (Active view only)
 
