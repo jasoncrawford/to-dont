@@ -138,6 +138,7 @@ Uses fractional indexing for position:
 - Positions are strings like "a", "n", "z" that sort lexicographically
 - Inserting between "a" and "b" creates "an" (midpoint)
 - Allows unlimited insertions without reindexing existing items
+- Positions are scoped to a parent: an item's `position` only orders it among siblings with the same `parentId`. Changing an item's `parentId` without also assigning a position in the new parent's sibling space puts it in an arbitrary place. When a change alters the hierarchy (e.g. deleting a section header), compute the intended flat visual order and use `syncHierarchyFromLinearOrder` (`src/utils.ts`) to derive the `parentId` and `position` changes from it
 
 ## Code Patterns
 
