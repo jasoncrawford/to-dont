@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeHint } from '../../src/lib/snooze';
+import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeHint, formatSnoozeTime } from '../../src/lib/snooze';
 import { projectState } from '../../lib/project-state';
 
 // Local-time timestamp helper (month is 1-based for readability)
@@ -135,20 +135,54 @@ describe('formatSnoozeHint', () => {
   // Wednesday 2026-12-16 10:00 local
   const now = new Date(2026, 11, 16, 10).getTime();
   const hour = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+  const weekday = (ts: number) => new Date(ts).toLocaleDateString([], { weekday: 'short' });
+  const md = (ts: number) => new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
   test('same day shows only the time', () => {
     expect(formatSnoozeHint(new Date(2026, 11, 16, 15).getTime(), now)).toBe(hour(15));
   });
 
-  test('within a week shows weekday and time', () => {
+  test('within a week shows only the weekday for the default 8 AM', () => {
     const until = new Date(2026, 11, 21, 8).getTime();
-    const weekday = new Date(until).toLocaleDateString([], { weekday: 'short' });
-    expect(formatSnoozeHint(until, now)).toBe(`${weekday} ${hour(8)}`);
+    expect(formatSnoozeHint(until, now)).toBe(weekday(until));
   });
 
-  test('a week or more away shows month and day', () => {
+  test('a week or more away shows only month and day for 8 AM', () => {
     const until = new Date(2026, 11, 23, 8).getTime();
-    const md = new Date(until).toLocaleDateString([], { month: 'short', day: 'numeric' });
-    expect(formatSnoozeHint(until, now)).toBe(`${md} ${hour(8)}`);
+    expect(formatSnoozeHint(until, now)).toBe(md(until));
+  });
+
+  test('non-default times are shown', () => {
+    const until = new Date(2026, 11, 18, 15).getTime();
+    expect(formatSnoozeHint(until, now)).toBe(`${weekday(until)} ${hour(15)}`);
+  });
+});
+
+describe('formatSnoozeTime', () => {
+  const now = new Date(2026, 11, 16, 10).getTime();
+  const hour = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+
+  test('today shows the time', () => {
+    expect(formatSnoozeTime(new Date(2026, 11, 16, 15).getTime(), now)).toBe(hour(15));
+  });
+
+  test('tomorrow morning is just "Tomorrow"', () => {
+    expect(formatSnoozeTime(new Date(2026, 11, 17, 8).getTime(), now)).toBe('Tomorrow');
+  });
+
+  test('tomorrow at another time includes the time', () => {
+    expect(formatSnoozeTime(new Date(2026, 11, 17, 18).getTime(), now)).toBe(`Tomorrow ${hour(18)}`);
+  });
+
+  test('later dates show weekday and date', () => {
+    const until = new Date(2026, 11, 26, 8).getTime();
+    const day = new Date(until).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    expect(formatSnoozeTime(until, now)).toBe(day);
+  });
+
+  test('minutes are shown when present', () => {
+    const until = new Date(2026, 11, 16, 9 + 6, 30).getTime();
+    const t = new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    expect(formatSnoozeTime(until, now)).toBe(t);
   });
 });

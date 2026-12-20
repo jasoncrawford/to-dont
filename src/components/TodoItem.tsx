@@ -6,7 +6,7 @@ import { sanitizeHTML } from '../lib/sanitize';
 import { beginGroup, endGroup } from '../lib/undo-manager';
 
 import { LinkEditor } from './LinkEditor';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu, MenuIcon } from './ContextMenu';
 import type { ContextMenuItem } from './ContextMenu';
 import { SnoozePicker } from './SnoozePicker';
 import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeTime, formatSnoozeHint } from '../lib/snooze';
@@ -72,6 +72,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
   let className = 'todo-item';
   if (todo.completed && viewMode !== 'done') className += ' completed';
   if (todo.indented) className += ' indented';
+  if (snoozed && !todo.completed) className += ' snoozed';
   if (!todo.completed && !todo.archived && todo.important) {
     className += ` important-level-${snoozed ? 1 : getImportanceLevel(clockStart, now)}`;
   }
@@ -134,7 +135,8 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
     setMenuPos({ x: e.clientX, y: e.clientY });
   }, []);
 
-  const canSnooze = viewMode !== 'done' && !todo.completed;
+  // Snoozed items can only be unsnoozed; changing the time is a separate feature (#180)
+  const canSnooze = viewMode !== 'done' && !todo.completed && !snoozed;
   const snoozeSubmenu = canSnooze ? [
     ...getSnoozeOptions(now).map(opt => ({
       label: opt.label,
@@ -142,7 +144,8 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       onSelect: () => { actions.flushPendingSaves(); actions.snoozeTodo(todo.id, opt.until); },
     })),
     {
-      label: 'Custom…',
+      label: 'Pick a date…',
+      divider: true,
       onSelect: () => {
         const r = divRef.current?.getBoundingClientRect();
         setPickerPos({ x: r ? r.left + 40 : 40, y: r ? r.bottom + 4 : 40 });
@@ -445,7 +448,21 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
                 setMenuPos({ x: r ? r.left + 40 : 40, y: r ? r.bottom : 40, submenu: 'Snooze' });
               }}
             >
-              z
+              <MenuIcon name="snooze" />
+            </button>
+          )}
+          {snoozed && (
+            <button
+              className="swipe-btn-unsnooze"
+              aria-label="Unsnooze"
+              onClick={(e) => {
+                e.stopPropagation();
+                touchProps.closeSwipe();
+                actions.flushPendingSaves();
+                actions.unsnoozeTodo(todo.id);
+              }}
+            >
+              <MenuIcon name="unsnooze" />
             </button>
           )}
           <button

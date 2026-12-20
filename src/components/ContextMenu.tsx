@@ -6,6 +6,8 @@ export type ContextMenuIcon = 'important' | 'done' | 'undone' | 'archive' | 'del
 export interface ContextMenuSubItem {
   label: string;
   hint?: string;
+  // Draw a divider above this item
+  divider?: boolean;
   onSelect: () => void;
 }
 
@@ -32,11 +34,11 @@ const ICON_PATHS: Record<ContextMenuIcon, React.ReactNode> = {
   undone: <><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></>,
   archive: <><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v11h14V8" /><path d="M10 12h4" /></>,
   delete: <><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /></>,
-  snooze: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5" /><path d="M5 3L2 6" /><path d="M19 3l3 3" /></>,
-  unsnooze: <><circle cx="12" cy="12" r="8" /><path d="M10 9l5 3-5 3z" /></>,
+  snooze: <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z" />,
+  unsnooze: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>,
 };
 
-function MenuIcon({ name }: { name: ContextMenuIcon }) {
+export function MenuIcon({ name }: { name: ContextMenuIcon }) {
   return (
     <svg className="menu-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -70,6 +72,7 @@ function Submenu({ anchor, items, onClose }: { anchor: HTMLElement; items: Conte
         <button
           key={item.label}
           role="menuitem"
+          className={item.divider ? 'divider-above' : undefined}
           onClick={() => { onClose(); item.onSelect(); }}
         >
           <span>{item.label}</span>

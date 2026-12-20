@@ -33,7 +33,7 @@ to-dont/
 │   │   ├── TodoItem.tsx    # Checkbox, contenteditable text, actions, drag handle
 │   │   ├── ContextMenu.tsx # Item and section action menu (⋯ button / right-click) with submenus, portal-rendered
 │   │   ├── LinkEditor.tsx  # Cmd+K URL popup, portal-rendered (escapes item fade opacity)
-│   │   ├── SnoozePicker.tsx # Custom snooze date/time popover
+│   │   ├── SnoozePicker.tsx # "Pick a date…" calendar popover for snooze
 │   │   ├── SectionItem.tsx # Section headers with levels
 │   │   ├── TodoList.tsx    # Important/Active/Snoozed/Faded/Done views
 │   │   ├── NewItemInput.tsx

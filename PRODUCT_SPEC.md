@@ -20,10 +20,12 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - This makes neglected important items increasingly hard to ignore
 
 ### Snooze
-- A todo can be snoozed to a future date/time from its context menu (Snooze ›): This afternoon (3pm, only before 3pm), Tomorrow, 2 days, 3 days, This weekend (Saturday; not offered on weekends), Next week (Monday), 1 week, 2 weeks — all at 8am — or Custom… (date/time picker)
-- Snoozed items are hidden from the Active and Important views and listed in the Snoozed view, soonest first, showing when they'll return
+- A todo can be snoozed to a future date/time from its context menu (Snooze ›): This afternoon (3pm, only before 3pm), Tomorrow, 2 days, 3 days, This weekend (Saturday; not offered on weekends), Next week (Monday), 1 week, 2 weeks — all at 8am — or Pick a date… (calendar popover). Each preset shows its target in a lavender hint ("Tue", "Dec 27"); the default 8 AM time is left out, other times are shown ("3 PM")
+- The Pick a date… popover is a month calendar (past days disabled) plus time chips (8 AM, 12 PM, 3 PM, 6 PM). It opens on tomorrow at 8 AM; arrow keys move the day, Enter or double-click confirms, Escape cancels
+- Snoozed items are hidden from the Active and Important views and listed in the Snoozed view, soonest first, showing when they'll return ("Tomorrow", "Sat, Dec 26", or with a time when it isn't 8 AM)
 - When the time comes, the item reappears in its original place in the Active list. Its clock restarts: fading and importance escalation count from the return time, not from creation. The original creation date is kept and still shown
-- Snoozed items can be unsnoozed from the context menu, which returns them immediately (with a fresh clock), or re-snoozed to a different time
+- Snoozed items can be unsnoozed from the context menu, which returns them immediately (with a fresh clock). They don't offer Snooze again; changing the return time is tracked separately (#180)
+- Snoozed items are drawn in a mild purple (important ones keep their red)
 - Snoozing a faded item takes it out of the Faded view; it returns like any other snoozed item
 - Completed items and sections can't be snoozed
 - Each item counts how many times it has been snoozed (`snoozeCount`, not yet displayed)
@@ -65,7 +67,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Checkbox on left
 - Item text (editable)
 - Creation date on right
-- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Snooze › (submenu; not for done items), Unsnooze (snoozed items only), Delete. Touch devices keep the swipe-to-reveal tray, which includes a snooze button that opens the Snooze submenu.
+- Context menu: a ⋯ button appears on hover (hover-capable devices), and right-click opens the same menu (except on a link, where right-click shows the browser's native link menu; a plain click on a link opens it in a new tab). Entries: Mark [not] important, Mark [not] done, Archive (enabled only for done items; the item stays done), Snooze › (submenu; not for done or already-snoozed items), Unsnooze (snoozed items only), Delete. Touch devices keep the swipe-to-reveal tray, which includes a snooze (moon) button that opens the Snooze submenu, or on snoozed items an unsnooze (sun) button.
 - Drag handle on hover (Active view only)
 
 ### Done View Specifics

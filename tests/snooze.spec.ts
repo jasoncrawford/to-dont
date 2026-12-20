@@ -18,6 +18,30 @@ async function snooze(page: Page, text: string, option: string | RegExp) {
   await expect(page.locator('.context-menu')).toHaveCount(0);
 }
 
+async function openCustom(page: Page, text: string) {
+  const menu = await openMenu(page, text);
+  await menu.getByRole('menuitem', { name: 'Snooze', exact: true }).hover();
+  await menu.locator('.context-submenu').getByRole('menuitem', { name: 'Pick a date…' }).click();
+  return page.locator('.snooze-picker');
+}
+
+// YYYY-MM-DD for the local date `days` after the virtual now
+async function dayKey(page: Page, days: number): Promise<string> {
+  return page.evaluate((days) => {
+    const n = new Date(window.getVirtualNow());
+    const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + days);
+    const pad = (x: number) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }, days);
+}
+
+async function wakeAt(page: Page, days: number, hour: number): Promise<number> {
+  return page.evaluate(([days, hour]) => {
+    const n = new Date(window.getVirtualNow());
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days, hour).getTime();
+  }, [days, hour]);
+}
+
 async function stored(page: Page, text: string) {
   return (await getStoredTodos(page)).find((t: any) => t.text === text);
 }
@@ -29,12 +53,12 @@ test.describe('Snooze', () => {
     await addTodo(page, 'Task B');
   });
 
-  test('menu has a Snooze submenu with presets and Custom', async ({ page }) => {
+  test('menu has a Snooze submenu with presets and Pick a date', async ({ page }) => {
     const menu = await openMenu(page, 'Task A');
     await menu.getByRole('menuitem', { name: 'Snooze', exact: true }).hover();
     const sub = menu.locator('.context-submenu');
     await expect(sub).toBeVisible();
-    for (const label of ['Tomorrow', '2 days', '3 days', 'Next week', '1 week', '2 weeks', 'Custom…']) {
+    for (const label of ['Tomorrow', '2 days', '3 days', 'Next week', '1 week', '2 weeks', 'Pick a date…']) {
       await expect(sub.getByRole('menuitem', { name: new RegExp(`^${label}`) })).toBeVisible();
     }
   });
@@ -144,38 +168,95 @@ test.describe('Snooze', () => {
   test('snooze count increments each time', async ({ page }) => {
     await snooze(page, 'Task A', /^Tomorrow/);
     await page.locator('#snoozedViewBtn').click();
+    const menu = await openMenu(page, 'Task A');
+    await menu.getByRole('menuitem', { name: 'Unsnooze' }).click();
+    await page.locator('#activeViewBtn').click();
     await snooze(page, 'Task A', /^2 weeks/);
     expect((await stored(page, 'Task A')).snoozeCount).toBe(2);
   });
 
-  test('Custom opens a date/time picker', async ({ page }) => {
+  test('snoozed items offer Unsnooze but not Snooze', async ({ page }) => {
+    await snooze(page, 'Task A', /^Tomorrow/);
+    await page.locator('#snoozedViewBtn').click();
+    const menu = await openMenu(page, 'Task A');
+    await expect(menu.getByRole('menuitem', { name: 'Unsnooze' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Snooze', exact: true })).toHaveCount(0);
+  });
+
+  test('snoozed items are styled as snoozed', async ({ page }) => {
+    await snooze(page, 'Task A', /^Tomorrow/);
+    await page.locator('#snoozedViewBtn').click();
+    await expect(page.locator('.todo-item')).toHaveClass(/\bsnoozed\b/);
+    await page.locator('#activeViewBtn').click();
+    await expect(page.locator('.todo-item')).not.toHaveClass(/\bsnoozed\b/);
+  });
+
+  test('menu hints omit the default 8 AM time', async ({ page }) => {
     const menu = await openMenu(page, 'Task A');
     await menu.getByRole('menuitem', { name: 'Snooze', exact: true }).hover();
-    await menu.locator('.context-submenu').getByRole('menuitem', { name: 'Custom…' }).click();
-    const picker = page.locator('.snooze-picker');
-    await expect(picker).toBeVisible();
+    const hints = await menu.locator('.context-submenu .menu-hint').allTextContents();
+    expect(hints.length).toBeGreaterThan(3);
+    for (const h of hints) expect(h).not.toMatch(/8\s*AM/);
+  });
 
-    const { value, ts } = await page.evaluate(() => {
-      const d = new Date(window.getVirtualNow() + 3 * 24 * 60 * 60 * 1000);
-      d.setHours(9, 30, 0, 0);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      return {
-        value: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
-        ts: d.getTime(),
-      };
-    });
-    await picker.locator('input[type="datetime-local"]').fill(value);
-    await picker.getByRole('button', { name: 'Snooze' }).click();
+  test('Pick a date opens a calendar with no text entry, defaulting to tomorrow 8 AM', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('input')).toHaveCount(0);
+    const tomorrow = await dayKey(page, 1);
+    await expect(picker.locator(`[data-date="${tomorrow}"]`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(picker.getByRole('button', { name: '8 AM' })).toHaveAttribute('aria-pressed', 'true');
+    // Pressing Enter accepts the default
+    await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
-    expect((await stored(page, 'Task A')).snoozedUntil).toBe(ts);
+    expect((await stored(page, 'Task A')).snoozedUntil).toBe(await wakeAt(page, 1, 8));
+  });
+
+  test('Date picker: choose a day and a time', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    const key = await dayKey(page, 3);
+    // The day may be in next month's page
+    if (await picker.locator(`[data-date="${key}"]`).count() === 0) {
+      await picker.getByRole('button', { name: 'Next month' }).click();
+    }
+    await picker.locator(`[data-date="${key}"]`).click();
+    await picker.getByRole('button', { name: '3 PM' }).click();
+    await expect(picker.locator('.snooze-picker-summary')).toContainText('3 PM');
+    await picker.getByRole('button', { name: 'Snooze', exact: true }).click();
+    await expect(picker).toHaveCount(0);
+    expect((await stored(page, 'Task A')).snoozedUntil).toBe(await wakeAt(page, 3, 15));
     expect(await getTodoTexts(page)).toEqual(['Task B']);
   });
 
-  test('Custom picker closes on Escape without snoozing', async ({ page }) => {
-    const menu = await openMenu(page, 'Task A');
-    await menu.getByRole('menuitem', { name: 'Snooze', exact: true }).hover();
-    await menu.locator('.context-submenu').getByRole('menuitem', { name: 'Custom…' }).click();
-    await page.locator('.snooze-picker input').press('Escape');
+  test('Date picker: past days are disabled', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    const yesterday = await dayKey(page, -1);
+    const cell = picker.locator(`[data-date="${yesterday}"]`);
+    if (await cell.count()) await expect(cell).toBeDisabled();
+  });
+
+  test('Date picker: month navigation', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    await expect(picker.getByRole('button', { name: 'Previous month' })).toBeDisabled();
+    const title = await picker.locator('.snooze-picker-month').textContent();
+    await picker.getByRole('button', { name: 'Next month' }).click();
+    await expect(picker.locator('.snooze-picker-month')).not.toHaveText(title!);
+    await picker.getByRole('button', { name: 'Previous month' }).click();
+    await expect(picker.locator('.snooze-picker-month')).toHaveText(title!);
+  });
+
+  test('Date picker: arrow keys move the selected day', async ({ page }) => {
+    const picker = await openCustom(page, 'Task A');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    expect((await stored(page, 'Task A')).snoozedUntil).toBe(await wakeAt(page, 9, 8));
+  });
+
+  test('Date picker closes on Escape without snoozing', async ({ page }) => {
+    await openCustom(page, 'Task A');
+    await page.keyboard.press('Escape');
     await expect(page.locator('.snooze-picker')).toHaveCount(0);
     expect((await stored(page, 'Task A')).snoozedUntil).toBeNull();
   });
@@ -247,6 +328,19 @@ test.describe('Snooze on touch devices', () => {
     const sub = page.locator('.context-menu .context-submenu');
     await expect(sub).toBeVisible();
     await sub.getByRole('menuitem', { name: /^Tomorrow/ }).click();
+    await expect(page.locator('.todo-item')).toHaveCount(0);
+  });
+
+  test('swipe tray on a snoozed item unsnoozes it', async ({ page }) => {
+    await setupPage(page);
+    await addTodo(page, 'Task A');
+    await page.locator('.todo-item .swipe-btn-snooze').dispatchEvent('click');
+    await page.locator('.context-menu .context-submenu').getByRole('menuitem', { name: /^Tomorrow/ }).click();
+    await page.locator('#snoozedViewBtn').click();
+    const btn = page.locator('.todo-item .swipe-btn-unsnooze');
+    await expect(btn).toHaveCount(1);
+    await expect(page.locator('.todo-item .swipe-btn-snooze')).toHaveCount(0);
+    await btn.dispatchEvent('click');
     await expect(page.locator('.todo-item')).toHaveCount(0);
   });
 });

@@ -44,17 +44,33 @@ export function getSnoozeOptions(nowMs: number): SnoozeOption[] {
   return options;
 }
 
-// Compact hint for menu options, e.g. "3 PM", "Tue 8 AM", "Dec 27 8 AM"
+// The time of day, omitted when it's the default morning wake time.
+// e.g. "3 PM", "9:30 AM", or "" for 8:00 AM
+function timeLabel(date: Date): string {
+  if (date.getHours() === MORNING_HOUR && date.getMinutes() === 0) return '';
+  return date.toLocaleTimeString([], date.getMinutes() ? { hour: 'numeric', minute: '2-digit' } : { hour: 'numeric' });
+}
+
+function join(day: string, time: string): string {
+  return time ? `${day} ${time}` : day;
+}
+
+function startOfDay(date: Date, offsetDays = 0): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offsetDays);
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return a.toDateString() === b.toDateString();
+}
+
+// Compact hint for menu options, e.g. "3 PM", "Tue", "Dec 27", "Fri 6 PM"
 export function formatSnoozeHint(until: number, nowMs: number): string {
   const date = new Date(until);
   const now = new Date(nowMs);
-  const time = date.toLocaleTimeString([], date.getMinutes() ? { hour: 'numeric', minute: '2-digit' } : { hour: 'numeric' });
-  if (date.toDateString() === now.toDateString()) return time;
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (until < startOfToday + 7 * 24 * 60 * 60 * 1000) {
-    return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
-  }
-  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
+  const time = timeLabel(date);
+  if (sameDay(date, now)) return time || date.toLocaleTimeString([], { hour: 'numeric' });
+  if (date < startOfDay(now, 7)) return join(date.toLocaleDateString([], { weekday: 'short' }), time);
+  return join(date.toLocaleDateString([], { month: 'short', day: 'numeric' }), time);
 }
 
 export function isSnoozed(item: { snoozedUntil?: number | null }, now: number): boolean {
@@ -66,14 +82,13 @@ export function getClockStart(item: { createdAt: number; snoozedUntil?: number |
   return Math.max(item.createdAt, item.snoozedUntil ?? 0);
 }
 
-// e.g. "3:00 PM", "Tomorrow 8:00 AM", "Sat, Dec 26, 8:00 AM"
+// When a snoozed item returns, for the Snoozed view.
+// e.g. "3 PM", "Tomorrow", "Tomorrow 6 PM", "Sat, Dec 26"
 export function formatSnoozeTime(until: number, nowMs: number): string {
   const date = new Date(until);
   const now = new Date(nowMs);
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (date.toDateString() === now.toDateString()) return time;
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  if (date.toDateString() === tomorrow.toDateString()) return `Tomorrow ${time}`;
-  const day = date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-  return `${day}, ${time}`;
+  const time = timeLabel(date);
+  if (sameDay(date, now)) return time || date.toLocaleTimeString([], { hour: 'numeric' });
+  if (sameDay(date, startOfDay(now, 1))) return join('Tomorrow', time);
+  return join(date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), time);
 }
