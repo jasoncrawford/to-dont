@@ -36,6 +36,43 @@ function positionBeforeSibling(todos: TodoItem[], siblingId: string): { parentId
   return { parentId, position: generatePositionBetween(before, sibling.position) };
 }
 
+type EventSpec = { type: string; itemId: string; field?: string; value?: unknown };
+
+// Events that mark an item done, including the side effects of finishing it:
+// ending its snooze and splitting "A -> B" so B becomes the next item.
+// `doneAt` backdates the done time (it must follow the completed event).
+function completionEvents(todos: TodoItem[], todo: TodoItem, doneAt?: number): EventSpec[] {
+  const id = todo.id;
+  const batch: EventSpec[] = [
+    { type: 'field_changed', itemId: id, field: 'completed', value: true },
+  ];
+  if (doneAt !== undefined) {
+    batch.push({ type: 'field_changed', itemId: id, field: 'completedAt', value: doneAt });
+  }
+
+  // Finishing a snoozed item ends its snooze
+  const now = window.getVirtualNow();
+  if (isSnoozed(todo, now)) {
+    batch.push({ type: 'field_changed', itemId: id, field: 'snoozedUntil', value: now });
+  }
+
+  const plainDiv = document.createElement('div');
+  plainDiv.innerHTML = todo.text;
+  const split = splitOnArrow(plainDiv.textContent || '');
+  if (split) {
+    batch.push({ type: 'field_changed', itemId: id, field: 'text', value: split.before });
+    const { parentId, position } = positionAfterSibling(todos, id);
+    batch.push({
+      type: 'item_created', itemId: generateId(), value: {
+        text: split.after, position, parentId,
+        indented: todo.indented || false,
+        important: todo.important || false,
+      },
+    });
+  }
+  return batch;
+}
+
 // Items hidden from the Active list (faded away or snoozed)
 function isHiddenFromActive(t: TodoItem, now: number): boolean {
   return t.archived || isSnoozed(t, now);
@@ -228,34 +265,9 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
         const todo = todos.find(t => t.id === id);
         if (!todo) return;
 
-        const newCompleted = !todo.completed;
-        const batch: Array<{ type: string; itemId: string; field?: string; value?: unknown }> = [
-          { type: 'field_changed', itemId: id, field: 'completed', value: newCompleted },
-        ];
-
-        if (newCompleted) {
-          // Finishing a snoozed item ends its snooze
-          const now = window.getVirtualNow();
-          if (isSnoozed(todo, now)) {
-            batch.push({ type: 'field_changed', itemId: id, field: 'snoozedUntil', value: now });
-          }
-
-          const plainDiv = document.createElement('div');
-          plainDiv.innerHTML = todo.text;
-          const split = splitOnArrow(plainDiv.textContent || '');
-          if (split) {
-            batch.push({ type: 'field_changed', itemId: id, field: 'text', value: split.before });
-            const { parentId, position } = positionAfterSibling(todos, id);
-            const newId = generateId();
-            batch.push({
-              type: 'item_created', itemId: newId, value: {
-                text: split.after, position, parentId,
-                indented: todo.indented || false,
-                important: todo.important || false,
-              },
-            });
-          }
-        }
+        const batch = todo.completed
+          ? [{ type: 'field_changed', itemId: id, field: 'completed', value: false }]
+          : completionEvents(todos, todo);
 
         window.EventLog.emitBatch(batch);
         notifyStateChange();
@@ -270,15 +282,13 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     withUndo(
       { itemId: id },
       () => {
-        const todo = loadTodos().find(t => t.id === id);
+        const todos = loadTodos();
+        const todo = todos.find(t => t.id === id);
         if (!todo || todo.completed) return;
         const doneAt = new Date(window.getVirtualNow());
         doneAt.setDate(doneAt.getDate() - 1);
         doneAt.setHours(18, 0, 0, 0);
-        window.EventLog.emitBatch([
-          { type: 'field_changed', itemId: id, field: 'completed', value: true },
-          { type: 'field_changed', itemId: id, field: 'completedAt', value: doneAt.getTime() },
-        ]);
+        window.EventLog.emitBatch(completionEvents(todos, todo, doneAt.getTime()));
         notifyStateChange();
       },
       { itemId: id },

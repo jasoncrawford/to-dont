@@ -318,6 +318,19 @@ test.describe('Snooze', () => {
     expect(await getTodoTexts(page)).toEqual(['Task A', 'Task B']);
   });
 
+  test('marking a snoozed item done yesterday also unsnoozes it', async ({ page }) => {
+    await snooze(page, 'Task A', /^2 weeks/);
+    await page.locator('#snoozedViewBtn').click();
+    const menu = await openMenu(page, 'Task A');
+    await menu.getByRole('menuitem', { name: 'Mark done yesterday' }).click();
+    await expect(page.locator('.todo-item')).toHaveCount(0);
+
+    const item = await stored(page, 'Task A');
+    const now = await page.evaluate(() => window.getVirtualNow());
+    expect(item.completed).toBe(true);
+    expect(item.snoozedUntil).toBeLessThanOrEqual(now);
+  });
+
   test('completed items cannot be snoozed', async ({ page }) => {
     await completeTodo(page, 'Task A');
     const menu = await openMenu(page, 'Task A');

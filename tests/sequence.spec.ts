@@ -26,6 +26,21 @@ test.describe('Sequence Items', () => {
       expect(stored[1].completed).toBe(false);
     });
 
+    test('should split on -> when marking done yesterday', async ({ page }) => {
+      await addTodo(page, 'A -> B');
+
+      const todo = page.locator('.todo-item', { hasText: 'A -> B' });
+      await todo.locator('.text').click({ button: 'right' });
+      await page.locator('.context-menu').getByRole('menuitem', { name: 'Mark done yesterday' }).click();
+
+      const stored = await getStoredTodos(page);
+      expect(stored.length).toBe(2);
+      expect(stored[0].text).toBe('A');
+      expect(stored[0].completed).toBe(true);
+      expect(stored[1].text).toBe('B');
+      expect(stored[1].completed).toBe(false);
+    });
+
     test('should split on --> when completing', async ({ page }) => {
       await addTodo(page, 'First --> Second');
 
