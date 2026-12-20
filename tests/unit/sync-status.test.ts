@@ -14,7 +14,6 @@ function defaults(overrides: Partial<SyncStatusInput> = {}): SyncStatusInput {
     isSyncing: false,
     syncPending: false,
     retryCount: 0,
-    lastSyncOk: false,
     maxRetries: MAX_RETRIES,
     baseRetryMs: BASE_RETRY_MS,
     maxRetryMs: MAX_RETRY_MS,
@@ -52,17 +51,21 @@ describe('computeSyncStatus', () => {
     expect(status.nextRetryMs).toBe(BASE_RETRY_MS * 2); // 2^(2-1) * 5000
   });
 
-  test('returns reconnecting when realtime disconnected and no successful sync', () => {
+  test('returns reconnecting when realtime disconnected', () => {
     const status = computeSyncStatus(defaults({ realtimeConnected: false }));
     expect(status.state).toBe('reconnecting');
   });
 
-  test('returns synced after sleep/wake: realtime disconnected but last sync succeeded', () => {
-    const status = computeSyncStatus(defaults({
-      realtimeConnected: false,
-      lastSyncOk: true,
-    }));
-    expect(status.state).toBe('synced');
+  test('never returns synced while realtime is disconnected (#78)', () => {
+    // A one-off HTTP sync only proves we were current at that instant.
+    // Without the realtime channel, remote changes stop arriving, so the
+    // indicator must not claim "synced".
+    for (const isSyncing of [false, true]) {
+      for (const syncPending of [false, true]) {
+        const status = computeSyncStatus(defaults({ realtimeConnected: false, isSyncing, syncPending }));
+        expect(status.state).not.toBe('synced');
+      }
+    }
   });
 
   test('returns offline when navigator is offline', () => {
