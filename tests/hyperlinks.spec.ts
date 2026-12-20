@@ -4,6 +4,7 @@ import {
   addTodo,
   getStoredTodos,
   CMD,
+  setVirtualTime,
 } from './helpers';
 
 test.describe('Hyperlink Support', () => {
@@ -120,6 +121,43 @@ test.describe('Hyperlink Support', () => {
       // Press Escape
       await page.locator('.link-editor input').press('Escape');
       await expect(page.locator('.link-editor')).not.toBeVisible();
+    });
+
+    test('link editor should be opaque and on top of items below it', async ({ page }) => {
+      await addTodo(page, 'First item with some longish text in it');
+      await addTodo(page, 'Second item with some longish text in it');
+      await addTodo(page, 'Third item with some longish text in it');
+      // Age the items so they are visibly faded
+      await setVirtualTime(page, 5);
+
+      const textEl = page.locator('.todo-item .text').first();
+      await textEl.click();
+      await textEl.press('Home');
+      for (let i = 0; i < 5; i++) {
+        await textEl.press('Shift+ArrowRight');
+      }
+      await page.keyboard.press(`${CMD}+k`);
+      await page.waitForSelector('.link-editor');
+
+      const result = await page.evaluate(() => {
+        const editor = document.querySelector('.link-editor') as HTMLElement;
+        // Effective opacity: product of opacity of editor and all ancestors
+        let opacity = 1;
+        for (let el: HTMLElement | null = editor; el; el = el.parentElement) {
+          opacity *= parseFloat(getComputedStyle(el).opacity);
+        }
+        // Hit-test several points inside the editor: all should hit the editor
+        const r = editor.getBoundingClientRect();
+        const points = [0.1, 0.5, 0.9].map(fx => [r.left + r.width * fx, r.top + r.height / 2]);
+        const allHitEditor = points.every(([x, y]) => {
+          const hit = document.elementFromPoint(x, y);
+          return !!hit && editor.contains(hit);
+        });
+        return { opacity, allHitEditor };
+      });
+
+      expect(result.opacity).toBe(1);
+      expect(result.allHitEditor).toBe(true);
     });
   });
 

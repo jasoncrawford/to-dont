@@ -1,4 +1,5 @@
 import { useRef, useEffect, useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 interface LinkEditorProps {
   rect: DOMRect;
@@ -48,11 +49,15 @@ export function LinkEditor({ rect, initialUrl, isEditing, onSubmit, onRemove, on
   const top = rect.bottom + 4;
   const left = rect.left;
 
-  return (
+  // Portal to <body> so the editor escapes the todo item's fade opacity,
+  // which would otherwise make it translucent and trap it in the item's
+  // stacking context (letting later items paint over it).
+  return createPortal(
     <div
       ref={containerRef}
       className="link-editor"
       style={{ top, left }}
+      onClick={e => e.stopPropagation()}
     >
       <input
         ref={inputRef}
@@ -67,6 +72,7 @@ export function LinkEditor({ rect, initialUrl, isEditing, onSubmit, onRemove, on
           Remove
         </button>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }
