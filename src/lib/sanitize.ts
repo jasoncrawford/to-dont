@@ -1,10 +1,32 @@
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
+// Parse untrusted HTML in a separate, inert document. Assigning to innerHTML of
+// an element owned by the live document makes the browser act on the markup
+// immediately (e.g. <img onerror> fires even if the element is never attached),
+// so never do that with untrusted text. A <template>'s content belongs to an
+// inert document with no browsing context: it loads no resources and runs no
+// scripts or handlers. (Unlike DOMParser, it uses fragment parsing, so leading
+// whitespace is preserved.)
+function parseInert(html: string): DocumentFragment {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content;
+}
+
+function serialize(fragment: DocumentFragment): string {
+  const holder = fragment.ownerDocument.createElement('div');
+  holder.appendChild(fragment);
+  return holder.innerHTML;
+}
+
 export function sanitizeHTML(html: string): string {
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  sanitizeNode(div);
-  return div.innerHTML;
+  const fragment = parseInert(html);
+  sanitizeNode(fragment);
+  return serialize(fragment);
+}
+
+export function plainTextOfHTML(html: string): string {
+  return parseInert(html).textContent || '';
 }
 
 function sanitizeNode(node: Node): void {
@@ -68,7 +90,5 @@ export function isURL(text: string): boolean {
 }
 
 export function textLengthOfHTML(html: string): number {
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  return (div.textContent || '').length;
+  return plainTextOfHTML(html).length;
 }
