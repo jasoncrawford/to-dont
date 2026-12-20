@@ -312,7 +312,7 @@ test.describe('Sections and Hierarchy', () => {
 
       // Delete the section header
       const sectionHeader = page.locator('.section-header');
-      await clickMenuItem(sectionHeader, 'Delete');
+      await clickMenuItem(sectionHeader, 'Delete header');
 
       // Section header should be gone
       await expect(page.locator('.section-header')).toHaveCount(0);
@@ -354,7 +354,7 @@ test.describe('Sections and Hierarchy', () => {
 
       // Delete the L2 section header
       const l2Section = page.locator('.section-header.level-2');
-      await clickMenuItem(l2Section, 'Delete');
+      await clickMenuItem(l2Section, 'Delete header');
 
       // Only L1 section should remain
       await expect(page.locator('.section-header')).toHaveCount(1);
@@ -379,7 +379,7 @@ test.describe('Sections and Hierarchy', () => {
 
       // Delete the section header
       const sectionHeader = page.locator('.section-header');
-      await clickMenuItem(sectionHeader, 'Delete');
+      await clickMenuItem(sectionHeader, 'Delete header');
 
       // Section header should be gone
       await expect(page.locator('.section-header')).toHaveCount(0);
@@ -425,7 +425,7 @@ test.describe('Sections and Hierarchy', () => {
 
       // Delete Section B
       const sectionB = page.locator('.section-header:has(.text:text-is("Section B"))');
-      await clickMenuItem(sectionB, 'Delete');
+      await clickMenuItem(sectionB, 'Delete header');
 
       // Only 2 sections should remain
       await expect(page.locator('.section-header')).toHaveCount(2);

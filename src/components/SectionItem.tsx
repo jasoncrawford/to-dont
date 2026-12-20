@@ -68,7 +68,8 @@ export function SectionItemComponent({ section, viewMode, actions, onKeyDown, on
   }, []);
 
   const menuItems = [
-    { label: 'Delete', icon: 'delete' as const, onSelect: () => actions.deleteTodo(section.id) },
+    { label: 'Delete header', icon: 'delete' as const, onSelect: () => actions.deleteTodo(section.id) },
+    { label: 'Delete entire section', icon: 'delete' as const, onSelect: () => actions.deleteSection(section.id) },
   ];
 
   const handleTextKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {

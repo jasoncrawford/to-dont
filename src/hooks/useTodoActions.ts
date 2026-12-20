@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { loadTodos, notifyStateChange, getViewMode } from '../store';
 import {
-  generateId, generatePositionBetween, getSiblings, splitOnArrow,
+  generateId, generatePositionBetween, getSiblings, getDescendantIds, splitOnArrow,
   buildConvertToSectionEvents, syncHierarchyFromLinearOrder,
 } from '../utils';
 import { sanitizeHTML, textLengthOfHTML } from '../lib/sanitize';
@@ -165,18 +165,39 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
       () => {
         const todos2 = loadTodos();
         const item = todos2.find(t => t.id === id);
-        if (item && item.type === 'section') {
-          const children = todos2.filter(t => (t.parentId || null) === id);
-          const newParentId = item.parentId || null;
-          const batch: Array<{ type: string; itemId: string; field?: string; value?: unknown }> = [];
-          for (const child of children) {
-            batch.push({ type: 'field_changed', itemId: child.id, field: 'parentId', value: newParentId });
-          }
-          batch.push({ type: 'item_deleted', itemId: id });
-          window.EventLog.emitBatch(batch);
+        if (!item) return;
+        if (item.type === 'section') {
+          // Delete only the header: its items stay exactly where they are in the
+          // visual order and join whatever section now precedes them.
+          const remaining = todos2.filter(t => t.id !== id);
+          window.EventLog.emitBatch([
+            { type: 'item_deleted', itemId: id },
+            ...syncHierarchyFromLinearOrder(remaining).map(c => ({ type: 'field_changed', ...c })),
+          ]);
         } else {
           window.EventLog.emitItemDeleted(id);
         }
+        syncAndEmit();
+        notifyStateChange();
+      },
+      prevItem ? { itemId: prevItem.id } : null,
+    );
+  }, []);
+
+  // Delete a section header together with everything nested under it.
+  // Archived descendants are left alone (they only appear in the Done view).
+  const deleteSection = useCallback((id: string) => {
+    const todos = loadTodos();
+    const idx = todos.findIndex(t => t.id === id);
+    const prevItem = idx > 0 ? todos[idx - 1] : null;
+    withUndo(
+      { itemId: id },
+      () => {
+        const todos2 = loadTodos();
+        if (!todos2.some(t => t.id === id)) return;
+        const archived = new Set(todos2.filter(t => t.archived).map(t => t.id));
+        const ids = [id, ...getDescendantIds(todos2, id).filter(d => !archived.has(d))];
+        window.EventLog.emitBatch(ids.map(itemId => ({ type: 'item_deleted', itemId })));
         syncAndEmit();
         notifyStateChange();
       },
@@ -678,6 +699,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     flushPendingSaves,
     addTodo,
     deleteTodo,
+    deleteSection,
     toggleComplete,
     toggleImportant,
     insertTodoAfter,
