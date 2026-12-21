@@ -1,5 +1,5 @@
 import { useRef, useCallback } from 'react';
-import { isURL } from '../lib/sanitize';
+import { isURL, plainTextOfHTML } from '../lib/sanitize';
 
 interface UseContentEditableOptions {
   itemId: string;
@@ -105,10 +105,7 @@ export function useContentEditable({
   // Initialize exclamation count on first render
   const initExclamationCount = useCallback((text: string) => {
     if (prevExclamationCountRef.current === null) {
-      // Strip HTML for counting
-      const div = document.createElement('div');
-      div.innerHTML = text;
-      const plain = div.textContent || '';
+      const plain = plainTextOfHTML(text);
       prevExclamationCountRef.current = (plain.match(/!/g) || []).length;
     }
   }, []);

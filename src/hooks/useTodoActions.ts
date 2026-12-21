@@ -4,7 +4,7 @@ import {
   generateId, generatePositionBetween, getSiblings, getDescendantIds, splitOnArrow,
   buildConvertToSectionEvents, syncHierarchyFromLinearOrder,
 } from '../utils';
-import { sanitizeHTML, textLengthOfHTML } from '../lib/sanitize';
+import { sanitizeHTML, textLengthOfHTML, plainTextOfHTML } from '../lib/sanitize';
 import { pushUndo, isSaveSuppressed } from '../lib/undo-manager';
 import { isSnoozed, getClockStart } from '../lib/snooze';
 import type { TodoItem, ViewMode } from '../types';
@@ -56,9 +56,7 @@ function completionEvents(todos: TodoItem[], todo: TodoItem, doneAt?: number): E
     batch.push({ type: 'field_changed', itemId: id, field: 'snoozedUntil', value: now });
   }
 
-  const plainDiv = document.createElement('div');
-  plainDiv.innerHTML = todo.text;
-  const split = splitOnArrow(plainDiv.textContent || '');
+  const split = splitOnArrow(plainTextOfHTML(todo.text));
   if (split) {
     batch.push({ type: 'field_changed', itemId: id, field: 'text', value: split.before });
     const { parentId, position } = positionAfterSibling(todos, id);

@@ -160,6 +160,9 @@ if (viewMode === 'done') {
 }
 ```
 
+### Parsing Item HTML
+Item text is untrusted (it can arrive via sync). Never assign it to `innerHTML` of an element created with `document.createElement`: the browser acts on the markup immediately (e.g. `<img onerror>` fires even if the element is never attached). Use the helpers in `src/lib/sanitize.ts` (`sanitizeHTML`, `plainTextOfHTML`, `textLengthOfHTML`), which parse in an inert `<template>`. Only sanitized output may be written to a live element's `innerHTML`.
+
 ## Known Limitations
 
 - No keyboard shortcuts help in UI
