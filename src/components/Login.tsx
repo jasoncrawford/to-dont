@@ -4,7 +4,6 @@ import { getSupabaseClient } from '../lib/supabase-client';
 export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isSignUp, setIsSignUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -21,13 +20,8 @@ export function Login() {
     }
 
     try {
-      if (isSignUp) {
-        const { error } = await client.auth.signUp({ email, password });
-        if (error) throw error;
-      } else {
-        const { error } = await client.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      }
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      if (error) throw error;
     } catch (err: any) {
       setError(err.message || 'Authentication failed');
     } finally {
@@ -58,14 +52,7 @@ export function Login() {
         />
         {error && <div className="login-error">{error}</div>}
         <button type="submit" className="login-button" disabled={loading}>
-          {loading ? '...' : isSignUp ? 'Sign up' : 'Sign in'}
-        </button>
-        <button
-          type="button"
-          className="login-toggle"
-          onClick={() => { setIsSignUp(!isSignUp); setError(null); }}
-        >
-          {isSignUp ? 'Already have an account? Sign in' : 'Need an account? Sign up'}
+          {loading ? '...' : 'Sign in'}
         </button>
       </form>
     </div>
