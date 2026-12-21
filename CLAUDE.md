@@ -30,6 +30,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 - **CRDT-inspired sync** with per-field Last-Write-Wins timestamps
 - **Fractional indexing** for conflict-free ordering
 - Realtime updates via Supabase subscriptions
+- **Invite-only accounts**: signup is disabled in `supabase/config.toml` and the login screen only signs in; users are created by an admin (see PRACTICES.md)
 
 ### API (Vercel serverless)
 - `api/events/` - Event push/pull endpoint
