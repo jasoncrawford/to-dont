@@ -37,6 +37,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 - `api/events/` - Event push/pull endpoint
 - `api/state/` - Materialized state endpoint
 - `lib/` - Shared utilities (auth, Supabase client, fractional indexing)
+- **Security headers** (CSP etc.) live in `vercel.json`. No inline scripts/styles or third-party origins; see PRACTICES.md
 
 ### Testing
 - **Playwright** for end-to-end browser tests

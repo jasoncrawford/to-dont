@@ -60,7 +60,7 @@ export function useContentEditable({
         const anchor = document.createElement('a');
         anchor.href = plainText;
         anchor.target = '_blank';
-        anchor.rel = 'noopener';
+        anchor.rel = 'noopener noreferrer';
         anchor.appendChild(range.extractContents());
         range.insertNode(anchor);
         range.setStartAfter(anchor);
@@ -72,7 +72,7 @@ export function useContentEditable({
         const anchor = document.createElement('a');
         anchor.href = plainText;
         anchor.target = '_blank';
-        anchor.rel = 'noopener';
+        anchor.rel = 'noopener noreferrer';
         anchor.textContent = plainText;
         const range = sel?.getRangeAt(0);
         if (range) {
