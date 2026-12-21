@@ -25,7 +25,6 @@ const VITE_PORT = 8173;
 const SYNC_TEST_PORT = 8174;
 const PREVIEW_PORT = 8175;
 const SYNC_UI_PORT = 8177;
-const VERCEL_TOKEN_FLAG = process.env.VERCEL_TOKEN ? ` --token=${process.env.VERCEL_TOKEN}` : '';
 
 export default defineConfig({
   testDir: './tests',
@@ -105,7 +104,7 @@ export default defineConfig({
       env: { API_PROXY_TARGET: `http://localhost:${SYNC_TEST_PORT}` },
     },
     {
-      command: `npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT}${VERCEL_TOKEN_FLAG}`,
+      command: `npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT}`,
       port: SYNC_TEST_PORT,
       reuseExistingServer: false,
     },

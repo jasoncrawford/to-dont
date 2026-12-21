@@ -9,16 +9,35 @@ permissions:
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
+    # Gate on the PR author: github.actor is whoever triggered this run (e.g.
+    # someone pushing to or re-running a Dependabot PR), not who opened it.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
-      - uses: dependabot/fetch-metadata@v3
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         id: metadata
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
-      - name: Enable auto-merge for patch and minor updates
-        if: >-
-          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+      # Auto-merge only minor/patch updates of dev dependencies (tooling that
+      # never ships to users) or GitHub Actions, and never when the package's
+      # maintainers changed. Anything else waits for a human. The cooldown in
+      # dependabot.yml means releases are at least a week old by now.
+      - name: Check eligibility
+        id: eligible
+        env:
+          DEPS: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          MAINTAINER_CHANGES: ${{ steps.metadata.outputs.maintainer-changes }}
+        run: |
+          ok=$(jq --arg eco "$ECOSYSTEM" '
+            length > 0 and all(.[];
+              (.updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")
+              and ($eco == "github_actions" or .dependencyType == "direct:development"))
+          ' <<< "$DEPS")
+          if [ "$MAINTAINER_CHANGES" = "true" ]; then ok=false; fi
+          echo "Eligible for auto-merge: $ok"
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+      - name: Enable auto-merge
+        if: steps.eligible.outputs.ok == 'true'
         run: gh pr merge --auto --merge "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
