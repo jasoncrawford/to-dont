@@ -41,6 +41,7 @@ test.describe('Hyperlink Support', () => {
       const stored = await getStoredTodos(page);
       expect(stored[0].text).toContain('<a href="https://example.com"');
       expect(stored[0].text).toContain('website</a>');
+      expect(stored[0].text).toContain('rel="noopener noreferrer"');
     });
 
     test('should edit existing link via Cmd+K', async ({ page }) => {
@@ -194,6 +195,7 @@ test.describe('Hyperlink Support', () => {
       const stored = await getStoredTodos(page);
       expect(stored[0].text).toContain('<a href="https://example.com"');
       expect(stored[0].text).toContain('here</a>');
+      expect(stored[0].text).toContain('rel="noopener noreferrer"');
     });
 
     test('should auto-linkify when pasting bare URL', async ({ page }) => {
@@ -219,6 +221,7 @@ test.describe('Hyperlink Support', () => {
       const stored = await getStoredTodos(page);
       expect(stored[0].text).toContain('<a href="https://example.com"');
       expect(stored[0].text).toContain('>https://example.com</a>');
+      expect(stored[0].text).toContain('rel="noopener noreferrer"');
     });
 
     test('should not linkify non-URL paste', async ({ page }) => {
@@ -391,6 +394,8 @@ test.describe('Hyperlink Support', () => {
       await expect(anchor).toBeVisible();
       await expect(anchor).toHaveAttribute('href', 'https://example.com');
       await expect(anchor).toHaveText('example');
+      // Links stored before noreferrer was added get it when rendered
+      await expect(anchor).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
     test('should display plain text items unchanged', async ({ page }) => {
@@ -426,6 +431,8 @@ test.describe('Hyperlink Support', () => {
       ]);
 
       expect(popup.url()).toContain('example.com');
+      // Opened with noopener: the new tab cannot reach back into the app
+      expect(await popup.evaluate(() => window.opener)).toBeNull();
     });
 
     test('right-click on link shows browser menu, does not open or alter link', async ({ page }) => {

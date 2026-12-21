@@ -122,7 +122,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
     // which is right-click on macOS) falls through to the browser's link menu.
     if (anchor && e.button === 0 && !e.ctrlKey) {
       e.preventDefault();
-      window.open(anchor.href, '_blank');
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
     }
   }, [touchProps.getSwipedItemId, touchProps.closeSwipe, todo.id]);
 
@@ -206,7 +206,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
       // Update existing link
       linkEditorState.existingAnchor.href = url;
       linkEditorState.existingAnchor.target = '_blank';
-      linkEditorState.existingAnchor.rel = 'noopener';
+      linkEditorState.existingAnchor.rel = 'noopener noreferrer';
     } else {
       // Create new link from selection via Range API
       const sel = window.getSelection();
@@ -215,7 +215,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
         const anchor = document.createElement('a');
         anchor.href = url;
         anchor.target = '_blank';
-        anchor.rel = 'noopener';
+        anchor.rel = 'noopener noreferrer';
         anchor.appendChild(range.extractContents());
         range.insertNode(anchor);
         range.setStartAfter(anchor);

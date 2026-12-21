@@ -3,13 +3,17 @@ import { CMD, clickMenuItem } from './helpers';
 
 /**
  * End-to-end sync test - verifies data syncs to database.
- * Playwright starts its own vercel dev on port 8174 (see playwright.config.ts).
+ * Playwright starts its own vercel dev on port 8174 for the API, and a Vite dev
+ * server on port 8177 that serves the app and proxies /api to it, mirroring
+ * `npm run dev` + `npm run dev:api` (see playwright.config.ts). The app is not
+ * loaded from vercel dev, which would apply the production CSP from vercel.json.
  *
  * Run with: npx playwright test --project=sync-e2e --headed
  */
 
 const SYNC_TEST_PORT = 8174;
-const APP_URL = `http://localhost:${SYNC_TEST_PORT}`;
+const SYNC_UI_PORT = 8177;
+const APP_URL = `http://localhost:${SYNC_UI_PORT}`;
 const API_URL = `http://localhost:${SYNC_TEST_PORT}`;
 const BEARER_TOKEN = process.env.SYNC_BEARER_TOKEN || '';
 const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54421';

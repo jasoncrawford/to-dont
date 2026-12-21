@@ -63,7 +63,7 @@ function sanitizeNode(node: Node): void {
         }
         el.setAttribute('href', href);
         el.setAttribute('target', '_blank');
-        el.setAttribute('rel', 'noopener');
+        el.setAttribute('rel', 'noopener noreferrer');
         // Recurse into anchor children
         sanitizeNode(el);
       } else {
