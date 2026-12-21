@@ -122,6 +122,7 @@ Note: Sections move with all their children when reordered.
 - Primary storage in localStorage for offline-first experience
 - Key: `decay-todos` (array of todo objects)
 - Key: `decay-todos-view-mode` (string: 'important', 'active', 'snoozed', 'faded', or 'done')
+- Local data belongs to one account. Signing out pushes any unsynced edits (best effort, up to 5 seconds), then clears the account data (`decay-todos`, `decay-events`, `decay-event-cursor`, `decay-client-id`) and reloads. The owner's user id is kept in `decay-user-id`; if a different user signs in, the account data is cleared before sync starts. UI preferences (view mode) are kept
 - Text auto-saves 300ms after typing stops (debounced)
 - Also saves on blur as fallback
 

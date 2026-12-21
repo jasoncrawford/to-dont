@@ -279,6 +279,24 @@ async function syncCycle() {
   }
 }
 
+// Run a sync cycle now and wait for it, even if one is already in flight
+// (that one may have started before the latest local edits). Rejects if the
+// push fails, so callers can tell whether local edits reached the server.
+async function flush() {
+  if (!syncEnabled) return;
+  if (serverSyncTimer) {
+    clearTimeout(serverSyncTimer);
+    serverSyncTimer = null;
+  }
+  while (isSyncing) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  await syncCycle();
+  if (window.EventLog && window.EventLog.getUnpushedEvents().length > 0) {
+    throw new Error('Unpushed events remain after sync');
+  }
+}
+
 // Debounced sync trigger
 function queueServerSync() {
   if (serverSyncTimer) {
@@ -551,6 +569,7 @@ const ToDoSync = {
   refresh: function() {
     return syncCycle();
   },
+  flush: flush,
   getConfig: () => ({ ...getConfig() }),
   onEventsAppended: function(newEvents) {
     if (syncEnabled) {

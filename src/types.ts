@@ -57,6 +57,7 @@ declare global {
       isEnabled: () => boolean;
       isConfigured: () => boolean;
       refresh: () => Promise<void>;
+      flush: () => Promise<void>;
       getConfig: () => Record<string, string>;
       onEventsAppended: (events: unknown[]) => void;
       getStatus: () => { state: string; retryCount?: number; maxRetries?: number; nextRetryMs?: number };

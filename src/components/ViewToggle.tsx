@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useViewMode, setViewMode, useAuthState, useAuthEmail } from '../store';
+import { useViewMode, setViewMode, useAuthState, useAuthEmail, signOut } from '../store';
 import { SyncStatus } from './SyncStatus';
-import { getSupabaseClient } from '../lib/supabase-client';
 
 export function ViewToggle() {
   const viewMode = useViewMode();
@@ -24,10 +23,7 @@ export function ViewToggle() {
 
   async function handleSignOut() {
     setMenuOpen(false);
-    const client = getSupabaseClient();
-    if (client) {
-      await client.auth.signOut();
-    }
+    await signOut();
   }
 
   return (

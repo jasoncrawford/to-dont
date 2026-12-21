@@ -105,7 +105,7 @@ async function clearDatabase() {
 /**
  * Create a test user via Supabase Admin API (idempotent — reuses if exists).
  */
-async function ensureTestUser(): Promise<string> {
+async function ensureTestUser(email = TEST_EMAIL, password = TEST_PASSWORD): Promise<string> {
   // Try to find existing user first
   const listRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
     headers: {
@@ -116,7 +116,7 @@ async function ensureTestUser(): Promise<string> {
   if (listRes.ok) {
     const data = await listRes.json();
     const users = data.users || data;
-    const existing = users.find((u: any) => u.email === TEST_EMAIL);
+    const existing = users.find((u: any) => u.email === email);
     if (existing) {
       console.log('Test user already exists:', existing.id);
       return existing.id;
@@ -132,8 +132,8 @@ async function ensureTestUser(): Promise<string> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      email: TEST_EMAIL,
-      password: TEST_PASSWORD,
+      email,
+      password,
       email_confirm: true,
     }),
   });
@@ -149,13 +149,13 @@ async function ensureTestUser(): Promise<string> {
 /**
  * Sign in the test user on a page via the Supabase client exposed on window.
  */
-async function signInOnPage(page: Page): Promise<void> {
+async function signInOnPage(page: Page, email = TEST_EMAIL, password = TEST_PASSWORD): Promise<void> {
   await page.evaluate(async ({ email, password }) => {
     const client = (window as any).getSupabaseClient();
     if (!client) throw new Error('No Supabase client on window');
     const { error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw new Error(`Sign in failed: ${error.message}`);
-  }, { email: TEST_EMAIL, password: TEST_PASSWORD });
+  }, { email, password });
 }
 
 test.describe('E2E Sync Diagnostic', () => {
@@ -1635,6 +1635,138 @@ test.describe('E2E Sync Diagnostic', () => {
     found = dbItems.find((item: { text: string }) => item.text === testText);
     expect(found).toBeTruthy();
     console.log('Item synced to database after coming back online');
+  });
+});
+
+// Switching accounts in one browser (issue #186): the previous user's local
+// data must not be shown to, or pushed under, the next user.
+test.describe('Account switching', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.setTimeout(90000);
+
+  const OTHER_EMAIL = 'test-b@to-dont.local';
+  const OTHER_PASSWORD = 'test-password-b-12345';
+  let userA: string;
+  let userB: string;
+  let browser: Browser;
+  let page: Page;
+
+  const DATA_KEYS = ['decay-todos', 'decay-events', 'decay-event-cursor'];
+
+  async function eventsForUser(userId: string): Promise<any[]> {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/events?user_id=eq.${userId}&select=*`, {
+      headers: {
+        'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+        'apikey': SUPABASE_SERVICE_KEY,
+        'Accept-Profile': process.env.SUPABASE_SCHEMA || 'public',
+      },
+    });
+    if (!res.ok) throw new Error(`events query failed: ${res.status} ${await res.text()}`);
+    return res.json();
+  }
+
+  async function signInAndWaitForSync(email: string, password: string) {
+    const syncReady = waitForConsoleMessages(page, ['[Sync] ✓ Enabled'], 30000);
+    await signInOnPage(page, email, password);
+    await syncReady;
+  }
+
+  async function createItem(text: string) {
+    await page.waitForSelector('.new-item', { state: 'visible' });
+    const input = page.locator('.new-item .text');
+    await input.click();
+    await input.pressSequentially(text);
+    await input.press('Enter');
+    await page.waitForSelector(`.todo-item .text:text-is("${text}")`);
+  }
+
+  async function signOutViaMenu() {
+    await page.locator('.account-icon-btn').click();
+    await page.locator('.account-sign-out').click();
+    await expect(page.locator('.login-button')).toBeVisible({ timeout: 15000 });
+  }
+
+  test.beforeAll(async () => {
+    browser = await chromium.launch();
+    userA = await ensureTestUser();
+    userB = await ensureTestUser(OTHER_EMAIL, OTHER_PASSWORD);
+  });
+
+  test.afterAll(async () => {
+    await browser?.close();
+  });
+
+  test.beforeEach(async () => {
+    await clearDatabase();
+    page = await browser.newPage();
+    await page.goto(APP_URL);
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem('decay-todos-view-mode', 'active');
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+  });
+
+  test.afterEach(async () => {
+    await page?.close();
+  });
+
+  test('sign-out syncs pending edits, then clears local data', async () => {
+    await signInAndWaitForSync(TEST_EMAIL, TEST_PASSWORD);
+    const clientIdBefore = await page.evaluate(() => localStorage.getItem('decay-client-id'));
+
+    // Sign out immediately, before the debounced sync would have pushed
+    const text = `A pending ${Date.now()}`;
+    await createItem(text);
+    await signOutViaMenu();
+
+    // The pending edit reached A's account
+    const aEvents = await eventsForUser(userA);
+    expect(aEvents.some(e => JSON.stringify(e.value).includes(text))).toBe(true);
+
+    // Local data is gone and the client id was regenerated
+    const stored = await page.evaluate((keys) => keys.map(k => localStorage.getItem(k)), DATA_KEYS);
+    expect(stored).toEqual([null, null, null]);
+    const clientIdAfter = await page.evaluate(() => localStorage.getItem('decay-client-id'));
+    expect(clientIdAfter).not.toBe(clientIdBefore);
+
+    // B signs in and sees none of A's items, and pushes none of A's events
+    await signInAndWaitForSync(OTHER_EMAIL, OTHER_PASSWORD);
+    await page.evaluate(() => window.ToDoSync?.refresh());
+    await expect(page.locator('.todo-item .text', { hasText: text })).toHaveCount(0);
+    expect(await eventsForUser(userB)).toEqual([]);
+  });
+
+  test('signing in as a different user discards the previous user\'s unsynced data', async () => {
+    // Simulate A's session having ended (e.g. expiry) with unsynced data left behind
+    const text = `A stale ${Date.now()}`;
+    await page.evaluate(({ userA, text }) => {
+      const itemId = crypto.randomUUID();
+      const ts = Date.now();
+      localStorage.setItem('decay-user-id', userA);
+      localStorage.setItem('decay-event-cursor', '999999');
+      localStorage.setItem('decay-events', JSON.stringify([{
+        id: crypto.randomUUID(), itemId, type: 'item_created', field: null,
+        value: { text, position: 'n', type: 'todo' },
+        timestamp: ts, clientId: localStorage.getItem('decay-client-id'), seq: null,
+      }]));
+    }, { userA, text });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+
+    // Signing in as B triggers a reload; wait for the post-reload sync enable
+    const loaded = page.waitForEvent('load');
+    await signInOnPage(page, OTHER_EMAIL, OTHER_PASSWORD).catch(() => {});
+    await loaded;
+    await page.waitForFunction(() => window.ToDoSync?.isEnabled(), null, { timeout: 30000 });
+    await page.evaluate(() => window.ToDoSync?.refresh());
+
+    await expect(page.locator('.todo-item .text', { hasText: text })).toHaveCount(0);
+    expect(await eventsForUser(userB)).toEqual([]);
+    const cursor = await page.evaluate(() => localStorage.getItem('decay-event-cursor'));
+    expect(cursor).not.toBe('999999');
+    expect(await page.evaluate(() => localStorage.getItem('decay-user-id'))).toBe(userB);
   });
 });
 

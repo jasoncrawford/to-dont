@@ -2,6 +2,8 @@ import { useSyncExternalStore, useEffect, useState } from 'react';
 import type { TodoItem, ViewMode } from './types';
 import type { SyncState, SyncStatus } from './lib/sync-status';
 import { getSupabaseClient } from './lib/supabase-client';
+import { claimAccountData, clearAccountData } from './lib/account-data';
+import type { Session } from '@supabase/supabase-js';
 
 // In-memory cache for parsed todos
 let _todosCacheJson: string | null = null;
@@ -160,14 +162,7 @@ export async function initAuthListener(): Promise<void> {
   // Check existing session
   try {
     const { data: { session } } = await client.auth.getSession();
-    if (session) {
-      setAuthState('authenticated', session.user?.email);
-      if (window.ToDoSync && !window.ToDoSync.isEnabled()) {
-        window.ToDoSync.enable();
-      }
-    } else {
-      setAuthState('unauthenticated');
-    }
+    handleSession(session);
   } catch (err) {
     console.error('[Auth] getSession failed:', err);
     setAuthState('unauthenticated');
@@ -175,16 +170,58 @@ export async function initAuthListener(): Promise<void> {
 
   // Listen for auth changes
   client.auth.onAuthStateChange((_event, session) => {
-    if (session) {
-      setAuthState('authenticated', session.user?.email);
-      if (window.ToDoSync && !window.ToDoSync.isEnabled()) {
-        window.ToDoSync.enable();
-      }
-    } else {
-      setAuthState('unauthenticated');
-      if (window.ToDoSync && window.ToDoSync.isEnabled()) {
-        window.ToDoSync.disable();
-      }
-    }
+    handleSession(session);
   });
+}
+
+function handleSession(session: Session | null): void {
+  if (!session) {
+    setAuthState('unauthenticated');
+    if (window.ToDoSync && window.ToDoSync.isEnabled()) {
+      window.ToDoSync.disable();
+    }
+    return;
+  }
+
+  // A different user than the one who owns the local data: it was cleared,
+  // so reload to rebuild in-memory state before anything can sync.
+  if (claimAccountData(session.user.id)) {
+    if (window.ToDoSync && window.ToDoSync.isEnabled()) {
+      window.ToDoSync.disable();
+    }
+    window.location.reload();
+    return;
+  }
+
+  setAuthState('authenticated', session.user?.email);
+  if (window.ToDoSync && !window.ToDoSync.isEnabled()) {
+    window.ToDoSync.enable();
+  }
+}
+
+const SIGN_OUT_FLUSH_TIMEOUT_MS = 5000;
+
+/**
+ * Sign out: push any unsynced edits (best effort), clear the account's local
+ * data, end the session, and reload so no in-memory state survives.
+ */
+export async function signOut(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+
+  if (window.ToDoSync && window.ToDoSync.isEnabled()) {
+    await Promise.race([
+      window.ToDoSync.flush().catch(err => console.error('[Auth] Final sync failed:', err)),
+      new Promise(resolve => setTimeout(resolve, SIGN_OUT_FLUSH_TIMEOUT_MS)),
+    ]);
+    window.ToDoSync.disable();
+  }
+
+  clearAccountData();
+  try {
+    await client.auth.signOut();
+  } catch (err) {
+    console.error('[Auth] signOut failed:', err);
+  }
+  window.location.reload();
 }
