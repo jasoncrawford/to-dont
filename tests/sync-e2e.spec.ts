@@ -1638,6 +1638,31 @@ test.describe('E2E Sync Diagnostic', () => {
   });
 });
 
+// Invite-only auth (issue #185): self-service signup is disabled; accounts are
+// created by an admin (as ensureTestUser does above).
+test.describe('Invite-only auth', () => {
+  test('login screen offers sign in but no sign up', async ({ page }) => {
+    await page.goto(APP_URL);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+
+    await expect(page.locator('.login-button')).toHaveText('Sign in');
+    await expect(page.getByText(/sign up/i)).toHaveCount(0);
+  });
+
+  test('Supabase rejects self-service signup', async ({ page }) => {
+    await page.goto(APP_URL);
+    const result = await page.evaluate(async () => {
+      const client = (window as any).getSupabaseClient();
+      const email = `signup-${Date.now()}@to-dont.local`;
+      const { data, error } = await client.auth.signUp({ email, password: 'a-long-password-123' });
+      return { error: error?.message ?? null, userId: data?.user?.id ?? null };
+    });
+    expect(result.userId).toBeNull();
+    expect(result.error).toMatch(/signups not allowed/i);
+  });
+});
+
 // Type declarations
 declare global {
   interface Window {
