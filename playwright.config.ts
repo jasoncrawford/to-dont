@@ -57,7 +57,7 @@ export default defineConfig({
         browserName: 'chromium',
         baseURL: `http://localhost:${VITE_PORT}`,
       },
-      testIgnore: [/sync-e2e/, /unit\//, /security-headers/],
+      testIgnore: [/sync-e2e/, /unit\//, /security-headers/, /csp-report-api/],
     },
     {
       // Production build served with the vercel.json headers (see vite.config.mjs)
@@ -82,7 +82,7 @@ export default defineConfig({
         browserName: 'chromium',
         baseURL: `http://localhost:${SYNC_TEST_PORT}`,
       },
-      testMatch: /events-api-sync-e2e/,
+      testMatch: [/events-api-sync-e2e/, /csp-report-api/],
     },
     {
       name: 'sync-e2e',
@@ -92,7 +92,7 @@ export default defineConfig({
         baseURL: `http://localhost:${SYNC_UI_PORT}`,
       },
       testMatch: /sync-e2e/,
-      testIgnore: /events-api/,
+      testIgnore: [/events-api/, /csp-report-api/],
       dependencies: ['sync-e2e-api'],
     },
   ],

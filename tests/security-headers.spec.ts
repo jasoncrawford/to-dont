@@ -104,3 +104,22 @@ test('the PWA manifest loads under the policy', async ({ page }) => {
   expect(manifest.errors).toEqual([]);
   expect(manifest.data).toContain("To-Don't");
 });
+
+test('the browser queues violation reports for the csp endpoint', async ({ page }) => {
+  // Chrome sends Reporting API reports from its network service about a minute
+  // later, out of reach of page.route, so watch its report queue over CDP.
+  // Delivery to /api/csp-report is covered by tests/csp-report-api.spec.ts.
+  const cdp = await page.context().newCDPSession(page);
+  const queued: { type: string; destination: string; body: Record<string, unknown> }[] = [];
+  cdp.on('Network.reportingApiReportAdded', ({ report }) => queued.push(report));
+  await cdp.send('Network.enableReportingApi', { enable: true });
+
+  await page.goto('/');
+  await page.evaluate(() => fetch('https://blocked.invalid/').catch(() => {}));
+
+  await expect.poll(() => queued.filter(r => r.type === 'csp-violation').length).toBeGreaterThan(0);
+  const report = queued.find(r => r.type === 'csp-violation')!;
+  expect(report.destination).toBe('csp');
+  expect(report.body.effectiveDirective).toBe('connect-src');
+  expect(report.body.blockedURL).toBe('https://blocked.invalid/');
+});

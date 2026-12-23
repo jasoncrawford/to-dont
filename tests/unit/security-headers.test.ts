@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Production security headers are declared in vercel.json (issue #187). This
@@ -62,6 +62,16 @@ describe('vercel.json security headers', () => {
     const wss = others.find(o => o.startsWith('wss://'));
     expect(https).toMatch(/^https:\/\/[a-z0-9]+\.supabase\.co$/);
     expect(wss).toBe(https!.replace('https://', 'wss://'));
+  });
+
+  it('reports violations to the same-origin /api/csp-report endpoint', () => {
+    const csp = cspDirectives();
+    // report-uri for browsers without the Reporting API (Firefox, Safari);
+    // report-to + Reporting-Endpoints for Chrome, which then ignores report-uri
+    expect(csp.get('report-uri')).toEqual(['/api/csp-report']);
+    expect(csp.get('report-to')).toEqual(['csp']);
+    expect(header('Reporting-Endpoints')).toBe('csp="/api/csp-report"');
+    expect(existsSync(resolve(__dirname, '../../api/csp-report/index.ts'))).toBe(true);
   });
 
   it('sets the other standard hardening headers', () => {
