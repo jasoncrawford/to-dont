@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Wait a week before adopting a new release, so a compromised version is
+    # likely to be caught and yanked before we pick it up.
+    cooldown:
+      default-days: 7
     # Dependabot assigns each dependency to the first group that matches,
     # so the specific groups come before the catch-all minor/patch group.
     groups:
@@ -38,6 +42,10 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Wait a week before adopting a new release, so a compromised version is
+    # likely to be caught and yanked before we pick it up.
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns:

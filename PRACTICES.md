@@ -181,8 +181,18 @@ Item text is untrusted (it can arrive via sync). Never assign it to `innerHTML` 
 
 ## CI toolchain pins
 
-`.github/workflows/test.yml` pins the runner (`ubuntu-26.04`) rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejected the old `[inbucket]` config section, now `[local_smtp]`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 did not support; 1.66+ does). The Vercel and Supabase CLIs are `devDependencies` (versions controlled by the lockfile, bumped by Dependabot) and are run via `npx vercel` / `npx supabase`, so local and CI versions match; don't rely on a global install (an old global Supabase CLI rejects `[local_smtp]`). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets.
+`.github/workflows/test.yml` pins the runner (`ubuntu-26.04`) rather than using `latest`. Unpinned versions broke every PR in 2026-12 (Supabase CLI 3.x rejected the old `[inbucket]` config section, now `[local_smtp]`; `ubuntu-latest` moved to 26.04, which Playwright 1.57 did not support; 1.66+ does). The Vercel and Supabase CLIs are `devDependencies` (versions controlled by the lockfile, bumped by Dependabot) and are run via `npx vercel` / `npx supabase`, so local and CI versions match; don't rely on a global install (an old global Supabase CLI rejects `[local_smtp]`). Bump pins deliberately, together with any config or Playwright upgrade they require. E2E tests need a valid `VERCEL_TOKEN` in both the Actions and Dependabot secrets. The Vercel CLI reads it from the environment; never pass it as `--token`, where it shows up in the process list.
 
 ## Dependabot cadence
 
 `.github/dependabot.yml` runs weekly (npm and GitHub Actions). To keep the PR count down, the `vite`, `react`, `supabase` and `types` groups are kept; all other minor/patch npm updates arrive in one `minor-and-patch` PR, and minor/patch Action bumps in one `actions` PR. Major versions are deliberately not ignored: we want to know when they're available. They arrive as separate PRs (or inside their package group); review them on their own schedule and close or leave open any that aren't worth adopting yet.
+
+## CI hardening
+
+Every Dependabot update runs dev tooling in CI with `VERCEL_TOKEN` in reach, so CI is set up to limit what a compromised release can do (issue #188). `tests/unit/ci-hardening.test.ts` enforces these:
+
+- **Actions are pinned to commit SHAs**, with the version in a trailing comment (`uses: actions/checkout@<sha> # v7.0.1`). Dependabot updates both. Pin new actions the same way.
+- **Every workflow declares `permissions:`**; `test.yml` gets `contents: read` only.
+- **Dependabot waits 7 days** (`cooldown`) before proposing a new release, so a malicious version is likely yanked first. Security updates are not delayed.
+- **Auto-merge is narrow**: the PR must be opened by `dependabot[bot]` (checked via the PR author, not `github.actor`), and every updated dependency must be a minor/patch bump of a direct dev dependency or a GitHub Action, with no maintainer changes. Everything else, including production and transitive dependencies, needs a human merge.
+- `main` requires the `test` check to pass before merge.
