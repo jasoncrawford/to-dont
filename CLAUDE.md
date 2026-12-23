@@ -37,6 +37,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 - `api/events/` - Event push/pull endpoint
 - `api/state/` - Materialized state endpoint
 - `lib/` - Shared utilities (auth, Supabase client, fractional indexing)
+- **Event validation**: `POST /api/events` rejects malformed events with 400 (`lib/event-validation.ts`). A new item field must be added to its `FIELDS` allow-list; see PRACTICES.md
 - **Security headers** (CSP etc.) live in `vercel.json`. No inline scripts/styles or third-party origins; see PRACTICES.md
 
 ### Testing
