@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { randomBytes } from 'crypto';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 // Load .env.test so test files can access env vars (e.g. SUPABASE_SCHEMA).
 // .env.test wins over inherited env vars, matching `env-cmd -f .env.test` in
@@ -19,6 +21,15 @@ for (const line of readFileSync('.env.test', 'utf-8').split('\n')) {
 // config is re-evaluated in each worker, which already has the parent's value.
 if (!process.env.SYNC_BEARER_TOKEN) {
   process.env.SYNC_BEARER_TOKEN = randomBytes(32).toString('hex');
+}
+
+// vercel dev's output is teed to this file so the cause of API errors is
+// visible: the sync preflight quotes its tail on failure, and CI uploads it as
+// an artifact (issue #190). Outside the project dir, which vercel dev watches.
+if (!process.env.VERCEL_DEV_LOG) {
+  process.env.VERCEL_DEV_LOG = process.env.CI
+    ? '/tmp/vercel-dev.log'
+    : join(tmpdir(), `to-dont-vercel-dev-${process.pid}.log`);
 }
 
 const VITE_PORT = 8173;
@@ -58,8 +69,15 @@ export default defineConfig({
       testMatch: /security-headers\.spec/,
     },
     {
+      // Checks local Supabase and the vercel dev API before the sync projects,
+      // so a broken environment is one clear failure (tests/sync-preflight.ts).
+      name: 'sync-setup',
+      testMatch: /sync-services\.setup\.ts/,
+    },
+    {
       name: 'sync-e2e-api',
       fullyParallel: false,
+      dependencies: ['sync-setup'],
       use: {
         browserName: 'chromium',
         baseURL: `http://localhost:${SYNC_TEST_PORT}`,
@@ -104,7 +122,9 @@ export default defineConfig({
       env: { API_PROXY_TARGET: `http://localhost:${SYNC_TEST_PORT}` },
     },
     {
-      command: `npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT}`,
+      // stdout (per-request lines, function logs) goes only to $VERCEL_DEV_LOG;
+      // stderr goes there too and still shows in the Playwright output.
+      command: `: > "$VERCEL_DEV_LOG" && npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT} 2>&1 >> "$VERCEL_DEV_LOG" | tee -a "$VERCEL_DEV_LOG" >&2`,
       port: SYNC_TEST_PORT,
       reuseExistingServer: false,
     },

@@ -57,7 +57,10 @@ jobs:
         if: failure()
         with:
           name: test-results
-          path: /tmp/test-results/
+          # vercel-dev.log: output of the test API server (playwright.config.ts)
+          path: |
+            /tmp/test-results/
+            /tmp/vercel-dev.log
           retention-days: 7
 
       - name: Stop Supabase

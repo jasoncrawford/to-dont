@@ -83,6 +83,18 @@ npm test
 - **Sync status**: State machine, UI indicator, transitions
 - **Sync**: Local integration, E2E cross-browser sync
 
+### Sync Test Environment
+The sync e2e projects (`sync-e2e-api`, `sync-e2e`) need local Supabase running with migrations applied:
+
+```bash
+npx supabase start
+npx supabase db push --local
+```
+
+Playwright starts `vercel dev` itself. A `sync-setup` project (`tests/sync-services.setup.ts`) runs first and checks that Supabase is reachable and that `GET /api/state` on the test API succeeds, retrying for up to 30s. If not, it fails once with the cause (e.g. "Local Supabase is not running") and the sync projects don't run, instead of every sync test failing on its own.
+
+`vercel dev`'s output (request lines, function errors) is written to `$VERCEL_DEV_LOG`: `/tmp/vercel-dev.log` in CI, uploaded with the `test-results` artifact when the job fails, and a per-run file in the OS temp dir locally. The preflight quotes its tail when the API is unhealthy.
+
 ### Test Mode
 Tests run with `?test-mode=1` which enables virtual time manipulation for testing decay without waiting 14 days.
 
