@@ -11,6 +11,9 @@ import { randomUUID } from 'crypto';
 const SYNC_TEST_PORT = 8174;
 const API_URL = `http://localhost:${SYNC_TEST_PORT}`;
 const BEARER_TOKEN = process.env.SYNC_BEARER_TOKEN || '';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54421';
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
 
 function uuid() {
   return randomUUID();
@@ -43,6 +46,56 @@ async function apiGet(endpoint: string) {
     throw new Error(`API GET ${endpoint} failed: ${response.status} - ${text}`);
   }
   return response.json();
+}
+
+async function rawPost(body: unknown, token = BEARER_TOKEN) {
+  return fetch(`${API_URL}/api/events`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+}
+
+function validEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    id: uuid(),
+    itemId: uuid(),
+    type: 'item_created',
+    field: null,
+    value: { text: 'x', position: 'n' },
+    timestamp: Date.now(),
+    clientId: 'test-client',
+    ...overrides,
+  };
+}
+
+/** Create (or reuse) a user via the Supabase Admin API and return a JWT for it. */
+async function getUserToken(email: string, password: string): Promise<string> {
+  const createRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+      'apikey': SUPABASE_SERVICE_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  });
+  // 422 = user already exists from an earlier run
+  if (!createRes.ok && createRes.status !== 422) {
+    throw new Error(`Failed to create user: ${createRes.status} ${await createRes.text()}`);
+  }
+  const tokenRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!tokenRes.ok) {
+    throw new Error(`Failed to sign in: ${tokenRes.status} ${await tokenRes.text()}`);
+  }
+  return (await tokenRes.json()).access_token;
 }
 
 async function clearEvents() {
@@ -226,5 +279,49 @@ test.describe('Events API', () => {
       body: JSON.stringify({ events: [{ id: uuid(), itemId: uuid(), type: 'item_created', field: null, value: {}, timestamp: Date.now(), clientId: 'x' }] }),
     });
     expect(response.status).toBe(401);
+  });
+
+  test('POST /api/events returns 400 for malformed bodies', async () => {
+    const bad: unknown[] = [
+      'not json',
+      '[]',
+      'null',
+      {},
+      { events: 'nope' },
+      { events: Array.from({ length: 501 }, () => validEvent()) },
+      { events: [validEvent({ id: 'not-a-uuid' })] },
+      { events: [validEvent({ itemId: 'item-1' })] },
+      { events: [validEvent({ type: 'bogus' })] },
+      { events: [validEvent({ type: 'field_changed', field: 'bogus', value: 1 })] },
+      { events: [validEvent({ timestamp: 'yesterday' })] },
+      { events: [validEvent({ value: 'x'.repeat(64 * 1024) })] },
+      { events: [validEvent()], userId: 'not-a-uuid' },
+    ];
+    for (const body of bad) {
+      const response = await rawPost(body);
+      expect(response.status, `body: ${JSON.stringify(body).slice(0, 100)}`).toBe(400);
+    }
+  });
+
+  test('GET /api/events clamps negative limit and since', async () => {
+    const result = await apiGet('/api/events?since=-5&limit=-1');
+    expect(result.events.length).toBeLessThanOrEqual(1);
+  });
+
+  test("a user cannot retrieve another user's event by submitting its id", async () => {
+    const tokenA = await getUserToken('api-test-a@to-dont.local', 'api-test-password-a-12345');
+    const tokenB = await getUserToken('api-test-b@to-dont.local', 'api-test-password-b-12345');
+
+    const eventA = validEvent({ value: { text: 'secret of A', position: 'n' } });
+    const resA = await rawPost({ events: [eventA] }, tokenA);
+    expect(resA.status).toBe(200);
+    expect((await resA.json()).events).toHaveLength(1);
+
+    // B submits an event reusing A's event id
+    const resB = await rawPost({ events: [{ ...eventA, value: { text: 'B', position: 'n' } }] }, tokenB);
+    expect(resB.status).toBe(200);
+    const bodyB = await resB.json();
+    expect(bodyB.events).toHaveLength(0);
+    expect(JSON.stringify(bodyB)).not.toContain('secret of A');
   });
 });

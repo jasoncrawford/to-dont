@@ -143,6 +143,9 @@ function isUserEditing() {
 // Event-based sync
 // ============================================
 
+// Must not exceed MAX_EVENTS_PER_REQUEST in lib/event-validation.ts
+const PUSH_BATCH_SIZE = 500;
+
 async function pushEvents() {
   if (!window.EventLog) return;
 
@@ -151,29 +154,31 @@ async function pushEvents() {
 
   console.log('[Sync] Pushing', unpushed.length, 'events');
 
-  const payload = unpushed.map(e => ({
-    id: e.id,
-    itemId: e.itemId,
-    type: e.type,
-    field: e.field,
-    value: e.value,
-    timestamp: e.timestamp,
-    clientId: e.clientId,
-  }));
+  for (let i = 0; i < unpushed.length; i += PUSH_BATCH_SIZE) {
+    const payload = unpushed.slice(i, i + PUSH_BATCH_SIZE).map(e => ({
+      id: e.id,
+      itemId: e.itemId,
+      type: e.type,
+      field: e.field,
+      value: e.value,
+      timestamp: e.timestamp,
+      clientId: e.clientId,
+    }));
 
-  const result = await apiRequest('/api/events', {
-    method: 'POST',
-    body: JSON.stringify({ events: payload }),
-  });
+    const result = await apiRequest('/api/events', {
+      method: 'POST',
+      body: JSON.stringify({ events: payload }),
+    });
 
-  if (result && result.events) {
-    const seqMap = {};
-    for (const e of result.events) {
-      seqMap[e.id] = e.seq;
+    if (result && result.events) {
+      const seqMap = {};
+      for (const e of result.events) {
+        seqMap[e.id] = e.seq;
+      }
+      window.EventLog.markEventsPushed(seqMap);
+
+      console.log('[Sync] Pushed', result.events.length, 'events');
     }
-    window.EventLog.markEventsPushed(seqMap);
-
-    console.log('[Sync] Pushed', result.events.length, 'events');
   }
 }
 

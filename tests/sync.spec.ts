@@ -723,6 +723,46 @@ test.describe('Sync Layer', () => {
     expect(afterQueue.retryCount).toBe(1);
     expect(afterQueue.hasRetryTimer).toBe(false);
   });
+
+  test('pushes a large backlog in batches the server accepts (#184)', async ({ page }) => {
+    await setupPage(page);
+
+    const result = await page.evaluate(async () => {
+      const w = window as any;
+      w.SYNC_SUPABASE_URL = 'http://test';
+      w.SYNC_SUPABASE_ANON_KEY = 'test';
+      w.SYNC_API_URL = 'http://test';
+      const batchSizes: number[] = [];
+      let seq = 0;
+      window.fetch = function(input: RequestInfo | URL, init?: RequestInit) {
+        if (init?.method === 'POST' && String(input).includes('/api/events')) {
+          const { events } = JSON.parse(String(init.body));
+          batchSizes.push(events.length);
+          const echoed = events.map((e: { id: string }) => ({ ...e, seq: ++seq }));
+          return Promise.resolve(new Response(JSON.stringify({ events: echoed }), {
+            status: 200, headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        }));
+      } as typeof fetch;
+
+      const changes = Array.from({ length: 1200 }, (_, i) => ({
+        itemId: crypto.randomUUID(), field: 'text', value: 'x' + i,
+      }));
+      window.EventLog.emitFieldsChanged(changes);
+
+      window.ToDoSync._test!.setAccessTokenOverride('test-token');
+      window.ToDoSync._test!.setSyncEnabled(true);
+      await window.ToDoSync._test!.triggerEventSync();
+      return { batchSizes, unpushed: (window.EventLog as any).getUnpushedEvents().length };
+    });
+
+    expect(result.batchSizes.reduce((a, b) => a + b, 0)).toBe(1200);
+    expect(Math.max(...result.batchSizes)).toBeLessThanOrEqual(500);
+    expect(result.unpushed).toBe(0);
+  });
 });
 
 // Type declarations for test

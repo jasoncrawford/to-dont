@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthResult } from '../../lib/auth';
 import { getSupabase } from '../../lib/supabase';
-import { EventPayload, DbEvent, toDbEvent, fromDbEvent } from '../../lib/events';
+import { DbEvent, toDbEvent, fromDbEvent } from '../../lib/events';
+import { validatePostBody, parseGetParams } from '../../lib/event-validation';
 import { withLogging } from '../../lib/log';
 
 export default withLogging(async function handler(req: VercelRequest, res: VercelResponse) {
@@ -27,11 +28,18 @@ export default withLogging(async function handler(req: VercelRequest, res: Verce
 });
 
 async function handlePost(req: VercelRequest, res: VercelResponse, userId: string | null) {
-  const { events, userId: bodyUserId } = req.body as { events: EventPayload[]; userId?: string };
-
-  if (!events || !Array.isArray(events) || events.length === 0) {
-    return res.status(400).json({ error: 'Missing or empty events array' });
+  // req.body is parsed lazily and throws on invalid JSON
+  let body: unknown;
+  try {
+    body = req.body;
+  } catch {
+    return res.status(400).json({ error: 'Invalid JSON body' });
   }
+  const validation = validatePostBody(body);
+  if (!validation.ok) {
+    return res.status(400).json({ error: validation.error });
+  }
+  const { events, userId: bodyUserId } = validation;
 
   const supabase = getSupabase();
   const dbEvents = events.map(e => {
@@ -52,13 +60,18 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
   }
 
   // Return the inserted events with their server-assigned seq numbers
-  // Re-fetch to get seq values (upsert with ignoreDuplicates may not return all)
+  // Re-fetch to get seq values (upsert with ignoreDuplicates may not return all).
+  // JWT users: scope to their own events, so submitting an id that already
+  // belongs to another user does not return that user's event.
   const eventIds = events.map(e => e.id);
   let query = supabase
     .from('events')
     .select('*')
     .in('id', eventIds)
     .order('seq', { ascending: true });
+  if (userId) {
+    query = query.eq('user_id', userId);
+  }
 
   const { data: inserted, error: fetchError } = await query;
 
@@ -87,8 +100,7 @@ async function handleDelete(req: VercelRequest, res: VercelResponse) {
 }
 
 async function handleGet(req: VercelRequest, res: VercelResponse, userId: string | null) {
-  const since = parseInt(req.query.since as string) || 0;
-  const limit = Math.min(parseInt(req.query.limit as string) || 500, 1000);
+  const { since, limit } = parseGetParams(req.query);
 
   const supabase = getSupabase();
 
