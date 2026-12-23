@@ -303,6 +303,14 @@ test.describe('Events API', () => {
     }
   });
 
+  test('POST /api/events 400 names the index of the rejected event (#207)', async () => {
+    const response = await rawPost({ events: [validEvent(), validEvent({ type: 'bogus' })] });
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.index).toBe(1);
+    expect(body.error).toMatch(/events\[1\]/);
+  });
+
   test('GET /api/events clamps negative limit and since', async () => {
     const result = await apiGet('/api/events?since=-5&limit=-1');
     expect(result.events.length).toBeLessThanOrEqual(1);

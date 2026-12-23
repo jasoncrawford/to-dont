@@ -198,8 +198,39 @@ function reappendEvents(eventsToAdd) {
 // Sync Helpers
 // ============================================
 
+// Events not yet on the server and not quarantined
 function getUnpushedEvents() {
-  return loadEvents().filter(e => e.seq === null);
+  return loadEvents().filter(e => e.seq === null && !e.rejected);
+}
+
+// Quarantine: the server permanently rejected this event (400). Keep it so the
+// local view is unchanged, but stop pushing it so later events still sync.
+// `rejected` holds the server's reason; it is never sent to the server.
+function markEventRejected(eventId, reason) {
+  const events = loadEvents();
+  const event = events.find(e => e.id === eventId);
+  if (!event) return;
+  event.rejected = reason || 'rejected';
+  saveEvents(events);
+}
+
+function getRejectedEvents() {
+  return loadEvents().filter(e => e.seq === null && e.rejected);
+}
+
+// Lift the quarantine so rejected events are pushed again. Runs once per app
+// load, so a rejection caused by a client/server version mismatch during a
+// deploy recovers on its own.
+function clearRejections() {
+  const events = loadEvents();
+  let changed = false;
+  for (const event of events) {
+    if (event.rejected) {
+      delete event.rejected;
+      changed = true;
+    }
+  }
+  if (changed) saveEvents(events);
 }
 
 function markEventsPushed(seqMap) {
@@ -435,6 +466,8 @@ if (!migrated) {
 // Migrate to parentId tree structure if needed
 migrateToParentIds();
 
+clearRejections();
+
 // ============================================
 // Public API
 // ============================================
@@ -461,6 +494,8 @@ const EventLog = {
   loadEvents,
   getUnpushedEvents,
   markEventsPushed,
+  markEventRejected,
+  getRejectedEvents,
   appendRemoteEvents,
   compactEvents,
 };

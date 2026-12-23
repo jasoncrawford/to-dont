@@ -148,7 +148,7 @@ All mutations emit events (`item_created`, `field_changed`, `item_deleted`) via 
 5. Realtime subscription provides instant notification of remote changes
 
 ### Event Validation
-`POST /api/events` validates every event (`lib/event-validation.ts`) and returns 400 for a malformed body: at most 500 events per request, UUID `id`/`itemId`, a known `type`, a `field` from the allow-list of fields `projectState` handles (`lib/project-state.ts`), an integer `timestamp`, and a `value` of at most 32 KB of JSON. **When adding a new item field, add it to `FIELDS` in `lib/event-validation.ts`**, or the server will reject its events. `PUSH_BATCH_SIZE` in `src/lib/sync.js` must not exceed the server's per-request maximum.
+`POST /api/events` validates every event (`lib/event-validation.ts`) and returns 400 for a malformed body: at most 500 events per request, UUID `id`/`itemId`, a known `type`, a `field` from the allow-list of fields `projectState` handles (`lib/project-state.ts`), an integer `timestamp`, and a `value` of at most 32 KB of JSON. **When adding a new item field, add it to `FIELDS` in `lib/event-validation.ts`**, or the server will reject its events. When a single event is invalid, the 400 body includes its `index`; the sync client quarantines that event (`rejected` on the local event, never pushed again until the next app load) and pushes the rest of the batch. A 400 without `index` is treated as a transient failure and retried. `PUSH_BATCH_SIZE` in `src/lib/sync.js` must not exceed the server's per-request maximum.
 
 ### Realtime Health
 The realtime channel can die silently — e.g. the server closes it when the access token expires while token refresh is failing offline, and the Supabase client does not resubscribe a server-closed channel. So:

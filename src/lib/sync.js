@@ -67,6 +67,8 @@ let _testAccessToken = null;
 // Status notification callback
 let _statusCallback = null;
 let realtimeConnected = false;
+// Count of quarantined events (see markEventRejected in event-log.js)
+let rejectedCount = 0;
 
 function notifyStatus() {
   if (!_statusCallback) return;
@@ -85,6 +87,7 @@ function getSyncStatus() {
     maxRetries: MAX_RETRIES,
     baseRetryMs: BASE_RETRY_MS,
     maxRetryMs: MAX_RETRY_MS,
+    rejectedCount,
   });
 }
 
@@ -122,8 +125,11 @@ async function apiRequest(endpoint, options = {}) {
   const response = await fetch(url, { ...options, headers });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-    throw new Error(error.error || `HTTP ${response.status}`);
+    const body = await response.json().catch(() => ({ error: 'Unknown error' }));
+    const error = new Error(body.error || `HTTP ${response.status}`);
+    error.status = response.status;
+    error.body = body;
+    throw error;
   }
 
   if (response.status === 204) return null;
@@ -155,7 +161,25 @@ async function pushEvents() {
   console.log('[Sync] Pushing', unpushed.length, 'events');
 
   for (let i = 0; i < unpushed.length; i += PUSH_BATCH_SIZE) {
-    const payload = unpushed.slice(i, i + PUSH_BATCH_SIZE).map(e => ({
+    await pushBatch(unpushed.slice(i, i + PUSH_BATCH_SIZE));
+  }
+}
+
+// Index of the event the server permanently rejected, or null if the failure
+// is not about one event (network, 5xx, or a 400 for the whole request).
+function rejectedEventIndex(err, batchLength) {
+  if (err.status !== 400 || !err.body) return null;
+  const index = err.body.index;
+  return Number.isInteger(index) && index >= 0 && index < batchLength ? index : null;
+}
+
+// Push one batch. If the server rejects one of its events (400 naming the
+// event), quarantine that event and push the rest, so one bad event does not
+// block everything after it (#207). Other failures are thrown for retry.
+async function pushBatch(batch) {
+  let pending = batch;
+  while (pending.length > 0) {
+    const payload = pending.map(e => ({
       id: e.id,
       itemId: e.itemId,
       type: e.type,
@@ -165,10 +189,21 @@ async function pushEvents() {
       clientId: e.clientId,
     }));
 
-    const result = await apiRequest('/api/events', {
-      method: 'POST',
-      body: JSON.stringify({ events: payload }),
-    });
+    let result;
+    try {
+      result = await apiRequest('/api/events', {
+        method: 'POST',
+        body: JSON.stringify({ events: payload }),
+      });
+    } catch (err) {
+      const index = rejectedEventIndex(err, pending.length);
+      if (index === null) throw err;
+      const rejected = pending[index];
+      console.error('[Sync] Server rejected event', rejected.id, '- quarantined:', err.message);
+      window.EventLog.markEventRejected(rejected.id, err.message);
+      pending = pending.filter((_, j) => j !== index);
+      continue;
+    }
 
     if (result && result.events) {
       const seqMap = {};
@@ -179,6 +214,7 @@ async function pushEvents() {
 
       console.log('[Sync] Pushed', result.events.length, 'events');
     }
+    return;
   }
 }
 
@@ -274,6 +310,9 @@ async function syncCycle() {
     console.error('[Sync] Sync failed:', err);
     scheduleRetry();
   } finally {
+    if (window.EventLog) {
+      rejectedCount = window.EventLog.getRejectedEvents().length;
+    }
     isSyncing = false;
     notifyStatus();
 

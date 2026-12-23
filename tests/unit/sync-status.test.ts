@@ -17,6 +17,7 @@ function defaults(overrides: Partial<SyncStatusInput> = {}): SyncStatusInput {
     maxRetries: MAX_RETRIES,
     baseRetryMs: BASE_RETRY_MS,
     maxRetryMs: MAX_RETRY_MS,
+    rejectedCount: 0,
     ...overrides,
   };
 }
@@ -115,6 +116,26 @@ describe('computeSyncStatus', () => {
       realtimeConnected: false,
     }));
     expect(status.state).toBe('synced');
+  });
+
+  // Changes the server permanently rejected (#207)
+  test('rejected changes show a persistent error with a count', () => {
+    expect(computeSyncStatus(defaults({ rejectedCount: 1 }))).toEqual({
+      state: 'error', message: "1 change couldn't be saved to the server",
+    });
+    expect(computeSyncStatus(defaults({ rejectedCount: 3 })).message)
+      .toBe("3 changes couldn't be saved to the server");
+  });
+
+  test('rejected-change error persists while syncing and reconnecting', () => {
+    for (const overrides of [{ isSyncing: true }, { syncPending: true }, { realtimeConnected: false }]) {
+      expect(computeSyncStatus(defaults({ rejectedCount: 1, ...overrides })).state).toBe('error');
+    }
+  });
+
+  test('offline and retry errors take priority over rejected changes', () => {
+    expect(computeSyncStatus(defaults({ rejectedCount: 1, isOnline: false })).state).toBe('offline');
+    expect(computeSyncStatus(defaults({ rejectedCount: 1, retryCount: 2 })).retryCount).toBe(2);
   });
 
   // Retry delay calculation

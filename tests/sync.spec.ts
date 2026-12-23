@@ -763,6 +763,141 @@ test.describe('Sync Layer', () => {
     expect(Math.max(...result.batchSizes)).toBeLessThanOrEqual(500);
     expect(result.unpushed).toBe(0);
   });
+
+  test('a permanently rejected event is quarantined and the rest still sync (#207)', async ({ page }) => {
+    await setupPage(page);
+
+    const result = await page.evaluate(async () => {
+      const w = window as any;
+      w.SYNC_SUPABASE_URL = 'http://test';
+      w.SYNC_SUPABASE_ANON_KEY = 'test';
+      w.SYNC_API_URL = 'http://test';
+      const pushedTexts: string[] = [];
+      let posts = 0;
+      let seq = 0;
+      // Server that rejects any event whose text is 'BAD', like validatePostBody
+      window.fetch = function(input: RequestInfo | URL, init?: RequestInit) {
+        if (init?.method === 'POST' && String(input).includes('/api/events')) {
+          posts++;
+          const { events } = JSON.parse(String(init.body));
+          const bad = events.findIndex((e: { value: { text: string } }) => e.value.text === 'BAD');
+          if (bad >= 0) {
+            return Promise.resolve(new Response(
+              JSON.stringify({ error: `events[${bad}]: value too large`, index: bad }),
+              { status: 400, headers: { 'Content-Type': 'application/json' } }));
+          }
+          pushedTexts.push(...events.map((e: { value: { text: string } }) => e.value.text));
+          const echoed = events.map((e: { id: string }) => ({ ...e, seq: ++seq }));
+          return Promise.resolve(new Response(JSON.stringify({ events: echoed }), {
+            status: 200, headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        }));
+      } as typeof fetch;
+
+      const create = (text: string, position: string) =>
+        ({ type: 'item_created', itemId: crypto.randomUUID(), value: { text, position } });
+      window.EventLog.emitBatch([create('a', 'a'), create('BAD', 'b'), create('b', 'c')]);
+
+      window.ToDoSync._test!.setAccessTokenOverride('test-token');
+      window.ToDoSync._test!.setSyncEnabled(true);
+      window.ToDoSync._test!.setRealtimeConnected(true);
+      await window.ToDoSync._test!.triggerEventSync();
+      const afterFirst = {
+        pushedTexts: [...pushedTexts],
+        retryCount: window.ToDoSync._test!.retryCount(),
+        hasRetryTimer: window.ToDoSync._test!.retryTimer() !== null,
+        unpushed: (window.EventLog as any).getUnpushedEvents().length,
+        rejected: (window.EventLog as any).getRejectedEvents()
+          .map((e: { value: { text: string }; rejected: string }) => [e.value.text, e.rejected]),
+        status: (window.ToDoSync as any).getStatus(),
+        todoTexts: JSON.parse(localStorage.getItem('decay-todos') || '[]')
+          .map((t: { text: string }) => t.text),
+      };
+
+      // Later edits keep syncing, and the rejected event is not re-sent
+      const postsBefore = posts;
+      window.EventLog.emitBatch([create('c', 'd')]);
+      await window.ToDoSync._test!.triggerEventSync();
+      window.ToDoSync._test!.clearRetryTimer();
+
+      return { afterFirst, pushedTexts, laterPosts: posts - postsBefore };
+    });
+
+    const first = result.afterFirst;
+    expect(first.pushedTexts).toEqual(['a', 'b']);
+    expect(first.retryCount).toBe(0);
+    expect(first.hasRetryTimer).toBe(false);
+    expect(first.unpushed).toBe(0);
+    expect(first.rejected).toEqual([['BAD', 'events[1]: value too large']]);
+    // The rejected change stays in the local view
+    expect(first.todoTexts).toContain('BAD');
+    expect(first.status).toEqual({ state: 'error', message: "1 change couldn't be saved to the server" });
+
+    expect(result.pushedTexts).toEqual(['a', 'b', 'c']);
+    expect(result.laterPosts).toBe(1);
+  });
+
+  test('a 400 that names no event is retried like other failures (#207)', async ({ page }) => {
+    await setupPage(page);
+
+    const result = await page.evaluate(async () => {
+      window.fetch = function() {
+        return Promise.resolve(new Response(JSON.stringify({ error: 'Too many events (max 500)' }), {
+          status: 400, headers: { 'Content-Type': 'application/json' },
+        }));
+      } as typeof fetch;
+      window.EventLog.emitFieldChanged(crypto.randomUUID(), 'text', 'x');
+      window.ToDoSync._test!.setAccessTokenOverride('test-token');
+      window.ToDoSync._test!.setSyncEnabled(true);
+      await window.ToDoSync._test!.triggerEventSync();
+      const out = {
+        retryCount: window.ToDoSync._test!.retryCount(),
+        unpushed: (window.EventLog as any).getUnpushedEvents().length,
+        rejected: (window.EventLog as any).getRejectedEvents().length,
+      };
+      window.ToDoSync._test!.clearRetryTimer();
+      return out;
+    });
+
+    expect(result).toEqual({ retryCount: 1, unpushed: 1, rejected: 0 });
+  });
+
+  test('quarantined events are retried after the app reloads (#207)', async ({ page }) => {
+    await setupPage(page);
+
+    await page.evaluate(() => {
+      window.EventLog.emitFieldChanged(crypto.randomUUID(), 'text', 'x');
+      const ev = (window.EventLog as any).getUnpushedEvents()[0];
+      (window.EventLog as any).markEventRejected(ev.id, 'events[0]: unknown field');
+    });
+    expect(await page.evaluate(() => (window.EventLog as any).getUnpushedEvents().length)).toBe(0);
+
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+
+    const after = await page.evaluate(() => ({
+      unpushed: (window.EventLog as any).getUnpushedEvents().length,
+      rejected: (window.EventLog as any).getRejectedEvents().length,
+    }));
+    expect(after).toEqual({ unpushed: 1, rejected: 0 });
+  });
+
+  test('compaction keeps quarantined events (#207)', async ({ page }) => {
+    await setupPage(page);
+
+    const result = await page.evaluate(() => {
+      const log = window.EventLog as any;
+      window.EventLog.emitFieldChanged(crypto.randomUUID(), 'text', 'x');
+      const ev = log.getUnpushedEvents()[0];
+      log.markEventRejected(ev.id, 'nope');
+      log.compactEvents();
+      return log.getRejectedEvents().map((e: { id: string }) => e.id).includes(ev.id);
+    });
+    expect(result).toBe(true);
+  });
 });
 
 // Type declarations for test
