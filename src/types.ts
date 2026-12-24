@@ -48,6 +48,8 @@ declare global {
       loadEvents: () => unknown[];
       getUnpushedEvents: () => unknown[];
       markEventsPushed: (seqMap: Record<string, number>) => void;
+      markEventRejected: (eventId: string, reason: string) => void;
+      getRejectedEvents: () => unknown[];
       appendRemoteEvents: (events: unknown[]) => void;
       compactEvents: () => void;
     };

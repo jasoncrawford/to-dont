@@ -129,7 +129,19 @@ describe('validatePostBody', () => {
   it('reports which event is invalid', () => {
     const result = validatePostBody({ events: [event(), event({ type: 'nope' })] });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/events\[1\]/);
+    if (!result.ok) {
+      expect(result.error).toMatch(/events\[1\]/);
+      expect(result.index).toBe(1);
+    }
+  });
+
+  it('gives no index when the problem is the whole request', () => {
+    const tooMany = validatePostBody({
+      events: Array.from({ length: MAX_EVENTS_PER_REQUEST + 1 }, () => event()),
+    });
+    expect(tooMany.ok === false && tooMany.index).toBeUndefined();
+    const badUser = validatePostBody({ events: [event()], userId: 'nope' });
+    expect(badUser.ok === false && badUser.index).toBeUndefined();
   });
 
   it('returns only the known keys of each event', () => {

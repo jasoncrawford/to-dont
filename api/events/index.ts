@@ -37,7 +37,7 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
   }
   const validation = validatePostBody(body);
   if (!validation.ok) {
-    return res.status(400).json({ error: validation.error });
+    return res.status(400).json({ error: validation.error, index: validation.index });
   }
   const { events, userId: bodyUserId } = validation;
 

@@ -134,6 +134,7 @@ Note: Sections move with all their children when reordered.
 - Fractional indexing for ordering (allows insertions without reindexing)
 - Realtime updates pushed to other connected devices
 - Sync status indicator: green "Synced" only while live updates are connected; grey "Reconnecting…" while the live connection is down (the app keeps catching up in the background and reconnects automatically); grey "Offline"; red "Sync error" on failures
+- If the server permanently rejects a change (e.g. text over the 32 KB limit), that change stays on this device but is set aside so later changes keep syncing. The indicator stays red with "N change(s) couldn't be saved to the server" until the next app load, which tries the set-aside changes again
 
 ## Test Mode
 

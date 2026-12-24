@@ -24,7 +24,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export type PostBodyResult =
   | { ok: true; events: EventPayload[]; userId?: string }
-  | { ok: false; error: string };
+  // index: the rejected event, when one event (not the whole request) is invalid.
+  // The sync client quarantines that event and pushes the rest.
+  | { ok: false; error: string; index?: number };
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -88,7 +90,7 @@ export function validatePostBody(body: unknown): PostBodyResult {
   for (let i = 0; i < events.length; i++) {
     const result = validateEvent(events[i]);
     if (typeof result === 'string') {
-      return { ok: false, error: `events[${i}]: ${result}` };
+      return { ok: false, error: `events[${i}]: ${result}`, index: i };
     }
     valid.push(result);
   }
