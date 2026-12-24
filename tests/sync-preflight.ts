@@ -32,7 +32,7 @@ async function checkSupabase(supabaseUrl: string): Promise<void> {
     throw new Error(
       `Local Supabase is not running (no response from ${supabaseUrl}: ${describeError(e)}).\n` +
       'The sync e2e tests need it. Start it with `npx supabase start`, then apply ' +
-      'migrations with `npx supabase db push --local` (see PRACTICES.md, "Sync Test Environment").'
+      'migrations with `npx supabase db push` (see PRACTICES.md, "Sync Test Environment").'
     );
   }
 }
