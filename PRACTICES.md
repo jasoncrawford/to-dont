@@ -93,6 +93,27 @@ npx supabase db push --local
 
 Playwright starts `vercel dev` itself. A `sync-setup` project (`tests/sync-services.setup.ts`) runs first and checks that Supabase is reachable and that `GET /api/state` on the test API succeeds, retrying for up to 30s. If not, it fails once with the cause (e.g. "Local Supabase is not running") and the sync projects don't run, instead of every sync test failing on its own.
 
+#### If `npx supabase start` fails on an existing local database
+
+`supabase start` reuses the project's Docker volume (`supabase_db_to-dont`) when one exists; that's what "Starting database from backup..." means. It isn't restoring a dump file. A volume created by an older Supabase CLI (before the CLI was pinned in `devDependencies` in 2026-12) can stop the current CLI from starting, e.g.:
+
+```
+must be owner of extension pg_net
+```
+
+The CLI's start-up step for an existing volume runs `drop extension if exists pg_net` as the `postgres` role whenever database webhooks are off (as they are here). That fails on some old volumes (#194). Starting the old volume with the CLI that created it won't help either, because the old global CLI rejects the current `config.toml`.
+
+The local database only holds test data, so recreate it:
+
+```bash
+npx supabase stop --no-backup   # deletes this project's local volumes, including all local data
+npx supabase start              # fresh volume; applies supabase/migrations
+```
+
+`--no-backup` only removes this project's volumes (named `..._to-dont`), not those of other local Supabase projects. The sync tests create the users and data they need, so nothing else needs restoring.
+
+The same recovery applies to the CLI's own "The local database was initialized by Postgres N" error after a `major_version` change.
+
 `vercel dev`'s output (request lines, function errors) is written to `$VERCEL_DEV_LOG`: `/tmp/vercel-dev.log` in CI, uploaded with the `test-results` artifact when the job fails, and a per-run file in the OS temp dir locally. The preflight quotes its tail when the API is unhealthy.
 
 ### Test Mode
