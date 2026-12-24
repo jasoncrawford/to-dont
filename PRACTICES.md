@@ -93,6 +93,8 @@ npx supabase db push --local
 
 Playwright starts `vercel dev` itself. A `sync-setup` project (`tests/sync-services.setup.ts`) runs first and checks that Supabase is reachable and that `GET /api/state` on the test API succeeds, retrying for up to 30s. If not, it fails once with the cause (e.g. "Local Supabase is not running") and the sync projects don't run, instead of every sync test failing on its own.
 
+All checkouts on a machine share the one local Supabase, and the sync tests clear every user's events (`DELETE /api/events`), so only one test run may be in the sync projects at a time. `sync-setup` first takes a lock file, `to-dont-sync-e2e.lock` in the OS temp dir, waiting up to 20 minutes if another run holds it ("Waiting for another test run (process N) to finish the sync suites"). The `sync-teardown` project releases it when the sync projects finish. The lock records the Playwright runner's pid and is reclaimed if that process has exited, so a killed run doesn't leave it stuck (`tests/run-lock.ts`). Runs on code from before the lock existed don't take it, so they can still collide with yours.
+
 #### If `npx supabase start` fails on an existing local database
 
 `supabase start` reuses the project's Docker volume (`supabase_db_to-dont`) when one exists; that's what "Starting database from backup..." means. It isn't restoring a dump file. A volume created by an older Supabase CLI (before the CLI was pinned in `devDependencies` in 2026-12) can stop the current CLI from starting, e.g.:
@@ -115,6 +117,18 @@ npx supabase start              # fresh volume; applies supabase/migrations
 The same recovery applies to the CLI's own "The local database was initialized by Postgres N" error after a `major_version` change.
 
 `vercel dev`'s output (request lines, function errors) is written to `$VERCEL_DEV_LOG`: `/tmp/vercel-dev.log` in CI, uploaded with the `test-results` artifact when the job fails, and a per-run file in the OS temp dir locally. The preflight quotes its tail when the API is unhealthy.
+
+### Test Server Ports
+Playwright starts four web servers. Their ports come from env vars. A port whose var is unset gets a free port picked at startup, so concurrent `npm test` runs in separate checkouts don't collide:
+
+| Env var | Server |
+|---------|--------|
+| `TEST_APP_PORT` | Vite dev server for the main e2e tests (`chromium` project) |
+| `TEST_API_PORT` | `vercel dev`, the API for the sync projects |
+| `TEST_PREVIEW_PORT` | `vite preview` of the production build (`security-headers` project) |
+| `TEST_SYNC_UI_PORT` | Vite dev server for `sync-e2e`, proxying `/api` to `vercel dev` (`API_PROXY_TARGET`) |
+
+Set one to pin that server's port, e.g. to keep it stable while debugging (`TEST_APP_PORT=8173 npx playwright test --headed`). `playwright.config.ts` assigns the ports once (`assignTestPorts` in `tests/test-ports.ts`) and writes them to `process.env`, where workers inherit them. Don't hardcode ports in tests: use a relative URL (resolved against the project's `baseURL`, as `APP_URL` in `tests/helpers.ts` does) or `testServerUrl('api')`. `tests/unit/test-ports.test.ts` fails if a test file contains `localhost:<port>`.
 
 ### Test Mode
 Tests run with `?test-mode=1` which enables virtual time manipulation for testing decay without waiting 14 days.
@@ -149,7 +163,7 @@ Accounts are invite-only: `supabase/config.toml` disables self-service signup (`
 Security headers (Content-Security-Policy, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) are set for every path in the `headers` block of `vercel.json`. The CSP allows only same-origin scripts, styles and connections plus the production Supabase project (https and wss), so:
 - No inline `<script>`/`<style>` elements, `style="..."` attributes in markup, `eval`, or third-party scripts, fonts or CDNs. Setting styles from JS (`el.style.x = ...`, React's `style` prop) is fine.
 - If the app needs a new external origin, or the production Supabase project changes, update the CSP in `vercel.json`.
-- `vercel dev` applies these headers to every response (it ignores `has`/`missing` conditions), which breaks Vite's dev scripts and the local Supabase. So load the app from the Vite dev server (`npm run dev`), which proxies `/api` to `vercel dev`, not from `vercel dev` directly. The sync e2e tests do the same: the app comes from Vite on :8177, which proxies `/api` to `vercel dev` on :8174 (`API_PROXY_TARGET`).
+- `vercel dev` applies these headers to every response (it ignores `has`/`missing` conditions), which breaks Vite's dev scripts and the local Supabase. So load the app from the Vite dev server (`npm run dev`), which proxies `/api` to `vercel dev`, not from `vercel dev` directly. The sync e2e tests do the same: the app comes from a Vite dev server, which proxies `/api` to `vercel dev` (`API_PROXY_TARGET`); see "Test Server Ports".
 - Violations are reported to `POST /api/csp-report` (`report-uri` for Firefox/Safari; `report-to csp` plus the `Reporting-Endpoints` header for Chrome), which logs one `CSP violation {...}` line per report to the Vercel function logs. Search the logs for `CSP violation` after changing the policy or the Supabase project. The endpoint is unauthenticated, caps bodies at 64 KB and 20 reports, and logs only a few truncated fields (`lib/csp-report.ts`). It uses the Web-standard `export function POST(request)` signature because the `(req, res)` helpers discard `application/csp-report` and `application/reports+json` bodies. Chrome delivers reports about a minute after the violation.
 - `tests/security-headers.spec.ts` builds the app and serves it with `vite preview`, which reads the headers from `vercel.json`, then fails on any CSP violation. Extend it when adding features that might load new resources. `tests/unit/security-headers.test.ts` guards the policy itself.
 

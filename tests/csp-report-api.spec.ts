@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { testServerUrl } from './test-ports';
 
 /**
  * POST /api/csp-report, run against vercel dev (the sync-e2e-api project) so
  * the real Vercel Node runtime handles the content types browsers send.
  */
 
-const API_URL = 'http://localhost:8174/api/csp-report';
+const API_URL = `${testServerUrl('api')}/api/csp-report`;
 
 const legacy = {
   'csp-report': {

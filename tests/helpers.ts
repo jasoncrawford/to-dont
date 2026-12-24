@@ -3,7 +3,8 @@ import { Locator, Page, expect } from '@playwright/test';
 // Meta on macOS, Control on Linux/Windows
 export const CMD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-export const APP_URL = 'http://localhost:8173/?test-mode=1';
+// Relative to the project's baseURL (playwright.config.ts)
+export const APP_URL = '/?test-mode=1';
 
 export async function setupPage(page: Page) {
   // Clear localStorage before each test
