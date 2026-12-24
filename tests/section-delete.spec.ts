@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { setupPage, clickMenuItem, getStoredTodos, CMD } from './helpers';
+import { setupPage, clickMenuItem, getStoredTodos, addTodo, createSection, CMD } from './helpers';
 
 type Seed = { id: string; text: string; position: string; parentId?: string | null; level?: 1 | 2; archived?: boolean };
 
@@ -110,6 +110,31 @@ test.describe('Deleting section headers', () => {
     await expect.poll(() => rows(page)).toEqual([
       '# Big X', 'X1', 'Y1', '## Small Y', 'Y2', 'Y3', '# Big Z', 'Z1',
     ]);
+  });
+
+  test('Delete header on a level-2 section nested in a level-1 moves its items into the level-1 in place', async ({ page }) => {
+    await seed(page, NESTED);
+    await clickMenuItem(section(page, 'Small Y'), 'Delete header');
+    await expect.poll(() => rows(page)).toEqual([
+      '# Big X', 'X1', '# Big Y', 'Y1', 'Y2', 'Y3', '# Big Z', 'Z1',
+    ]);
+    const todos = await getStoredTodos(page);
+    const parentOf = (id: string) => todos.find((t: { id: string }) => t.id === id).parentId;
+    expect(parentOf('y2')).toBe('l1-y');
+    expect(parentOf('y3')).toBe('l1-y');
+  });
+
+  test('Delete header on sections created through the UI keeps items in order', async ({ page }) => {
+    await createSection(page, 'Work');
+    await addTodo(page, 'Task A');
+    await addTodo(page, 'Task B');
+    await createSection(page, 'Home');
+    await addTodo(page, 'Task C');
+    await expect.poll(() => rows(page)).toEqual(['## Work', 'Task A', 'Task B', '## Home', 'Task C']);
+    await clickMenuItem(section(page, 'Home'), 'Delete header');
+    await expect.poll(() => rows(page)).toEqual(['## Work', 'Task A', 'Task B', 'Task C']);
+    await clickMenuItem(section(page, 'Work'), 'Delete header');
+    await expect.poll(() => rows(page)).toEqual(['Task A', 'Task B', 'Task C']);
   });
 
   test('Undo restores state exactly after Delete header', async ({ page }) => {
