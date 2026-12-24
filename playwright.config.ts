@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import { randomBytes } from 'crypto';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { assignTestPorts } from './tests/test-ports';
 
 // Load .env.test so test files can access env vars (e.g. SUPABASE_SCHEMA).
 // .env.test wins over inherited env vars, matching `env-cmd -f .env.test` in
@@ -32,10 +33,15 @@ if (!process.env.VERCEL_DEV_LOG) {
     : join(tmpdir(), `to-dont-vercel-dev-${process.pid}.log`);
 }
 
-const VITE_PORT = 8173;
-const SYNC_TEST_PORT = 8174;
-const PREVIEW_PORT = 8175;
-const SYNC_UI_PORT = 8177;
+// Web server ports come from TEST_*_PORT env vars, or are picked free, so
+// concurrent runs in other checkouts don't collide (issue #195). Assigned once
+// and written to process.env, so workers re-evaluating this config and the
+// test files (via testServerUrl) see the same ports.
+const ports = assignTestPorts();
+const VITE_PORT = ports.app;
+const SYNC_TEST_PORT = ports.api;
+const PREVIEW_PORT = ports.preview;
+const SYNC_UI_PORT = ports.syncUi;
 
 export default defineConfig({
   testDir: './tests',
@@ -69,10 +75,17 @@ export default defineConfig({
       testMatch: /security-headers\.spec/,
     },
     {
-      // Checks local Supabase and the vercel dev API before the sync projects,
-      // so a broken environment is one clear failure (tests/sync-preflight.ts).
+      // Waits for any other run's sync suites to finish (they share local
+      // Supabase; tests/run-lock.ts), then checks local Supabase and the vercel
+      // dev API, so a broken environment is one clear failure
+      // (tests/sync-preflight.ts). The teardown releases the lock.
       name: 'sync-setup',
       testMatch: /sync-services\.setup\.ts/,
+      teardown: 'sync-teardown',
+    },
+    {
+      name: 'sync-teardown',
+      testMatch: /sync-services\.teardown\.ts/,
     },
     {
       name: 'sync-e2e-api',
@@ -93,12 +106,12 @@ export default defineConfig({
       },
       testMatch: /sync-e2e/,
       testIgnore: [/events-api/, /csp-report-api/],
-      dependencies: ['sync-e2e-api'],
+      dependencies: ['sync-setup', 'sync-e2e-api'],
     },
   ],
   webServer: [
     {
-      command: `npx env-cmd -f .env.test npx vite --port ${VITE_PORT}`,
+      command: `npx env-cmd -f .env.test npx vite --port ${VITE_PORT} --strictPort`,
       port: VITE_PORT,
       reuseExistingServer: false,
     },

@@ -1,15 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'crypto';
+import { testServerUrl } from './test-ports';
 
 /**
  * Events API tests - verifies the event sourcing endpoints.
- * Uses the sync-e2e project (starts vercel dev on port 8174).
+ * Uses the sync-e2e-api project (Playwright starts vercel dev for the API).
  *
  * Run with: npx playwright test --project=sync-e2e tests/events-api-sync-e2e.spec.ts
  */
 
-const SYNC_TEST_PORT = 8174;
-const API_URL = `http://localhost:${SYNC_TEST_PORT}`;
+const API_URL = testServerUrl('api');
 const BEARER_TOKEN = process.env.SYNC_BEARER_TOKEN || '';
 const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54421';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
