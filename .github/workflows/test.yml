@@ -31,7 +31,7 @@ jobs:
         run: npx supabase start
 
       - name: Apply migrations
-        run: npx supabase db push --local
+        run: npx supabase db push
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium

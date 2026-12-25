@@ -23,8 +23,15 @@ function setting(section: string, key: string): string | undefined {
 describe('Supabase auth config', () => {
   it('disables self-service signup', () => {
     expect(setting('auth', 'enable_signup')).toBe('false');
-    expect(setting('auth.sms', 'enable_signup')).toBe('false');
     expect(setting('auth', 'enable_anonymous_sign_ins')).toBe('false');
+  });
+
+  it('disables the SMS provider without the key deprecated in Supabase CLI v3', () => {
+    // `[auth.sms] enable_signup` is deprecated (removed in CLI v4) and was
+    // always the phone provider's on/off switch. `enabled = false` closes SMS
+    // signup (and phone sign-in, which the app doesn't use).
+    expect(setting('auth.sms', 'enabled')).toBe('false');
+    expect(setting('auth.sms', 'enable_signup')).toBeUndefined();
   });
 
   it('keeps the email provider enabled so password sign-in works', () => {
