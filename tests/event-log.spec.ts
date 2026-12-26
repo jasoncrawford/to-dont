@@ -58,14 +58,13 @@ test.describe('Event Log', () => {
     await textEl.press(`${CMD}+a`);
     await textEl.pressSequentially('Updated');
     await page.locator('body').click({ position: { x: 10, y: 10 } });
-    await page.waitForTimeout(100);
 
-    const events = await getEventLog(page);
-    const textChanges = events.filter((e: any) => e.type === 'field_changed' && e.field === 'text');
-    expect(textChanges.length).toBeGreaterThanOrEqual(1);
     // The last text change should have the updated value
-    const lastChange = textChanges[textChanges.length - 1];
-    expect(lastChange.value).toBe('Updated');
+    await expect.poll(async () => {
+      const events = await getEventLog(page);
+      const textChanges = events.filter((e: any) => e.type === 'field_changed' && e.field === 'text');
+      return textChanges[textChanges.length - 1]?.value;
+    }).toBe('Updated');
   });
 
   test('deleting creates an item_deleted event', async ({ page }) => {

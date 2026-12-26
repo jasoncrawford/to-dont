@@ -15,7 +15,8 @@ async function resetXssLog(page: Page) {
 }
 
 async function xssLog(page: Page): Promise<string[]> {
-  // Resource errors fire asynchronously; give them time to land.
+  // Deliberate negative wait: resource errors fire asynchronously, so give any
+  // handler time to run before checking that none did.
   await page.waitForTimeout(500);
   return page.evaluate(() => (window as any).__xss);
 }

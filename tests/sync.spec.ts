@@ -83,7 +83,7 @@ test.describe('Sync Layer', () => {
   test('saveTodos no longer monkey-patches via _originalSaveTodos', async ({ page }) => {
     await setupPage(page);
 
-    // Wait a bit to ensure any old polling would have completed
+    // Deliberate negative wait: give any old polling time to install the patch
     await page.waitForTimeout(200);
 
     const hasOriginal = await page.evaluate(() => {
@@ -152,15 +152,11 @@ test.describe('Sync Layer', () => {
       window.ToDoSync._test!.handleOnline();
     });
 
-    // Wait for debounce (~2500ms to be safe)
-    await page.waitForTimeout(2500);
-
-    const fetchCalls = await page.evaluate(() => {
-      return (window as Window & { _fetchCalls: string[] })._fetchCalls;
-    });
-
     // Verify fetch was called (queueServerSync and/or fetchAndMergeTodos)
-    expect(fetchCalls.length).toBeGreaterThan(0);
+    // once the sync debounce fires
+    await expect.poll(() => page.evaluate(() => {
+      return (window as Window & { _fetchCalls: string[] })._fetchCalls.length;
+    })).toBeGreaterThan(0);
   });
 
   test('online event does nothing when sync is disabled', async ({ page }) => {
@@ -186,7 +182,7 @@ test.describe('Sync Layer', () => {
       window.dispatchEvent(new Event('online'));
     });
 
-    // Wait enough time for any potential sync
+    // Deliberate negative wait: long enough for the sync debounce to have fired
     await page.waitForTimeout(3000);
 
     const fetchCalls = await page.evaluate(() => {
