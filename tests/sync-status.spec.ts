@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { setupPage } from './helpers';
 
 // Helper: set sync state and push notification to React
@@ -25,6 +25,34 @@ async function configureSyncGlobals(page: any) {
     (window as any).SYNC_SUPABASE_ANON_KEY = 'test';
     (window as any).SYNC_API_URL = 'http://test';
   });
+}
+
+// The syncing delay and label fade run on setTimeout. Tests of them use a
+// paused fake clock and advance it explicitly, so they don't depend on how
+// fast a loaded machine runs (issue #218). Installed before the page loads.
+async function setupPageWithPausedClock(page: Page) {
+  await page.clock.install();
+  await setupPage(page);
+  // The clock runs in real time until paused, so pause a little ahead of now
+  // (pausing at a time already past throws).
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 1000);
+}
+
+// Advance the fake clock. First lets React finish pending renders and effects,
+// which run on real-time scheduler tasks (MessageChannel), so the timers they
+// set exist before time moves on.
+async function advanceClock(page: Page, ms: number) {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>(resolve => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(null);
+      });
+    }
+  });
+  await page.clock.runFor(ms);
 }
 
 test.describe('Sync Status - UI Indicator', () => {
@@ -148,7 +176,7 @@ test.describe('Sync Status - UI Indicator', () => {
   });
 
   test('syncing state is delayed by 3 seconds', async ({ page }) => {
-    await setupPage(page);
+    await setupPageWithPausedClock(page);
     await configureSyncGlobals(page);
     // Start synced
     await setSyncState(page, { enabled: true, realtimeConnected: true });
@@ -160,8 +188,10 @@ test.describe('Sync Status - UI Indicator', () => {
     // Should still show synced immediately (3s delay)
     await expect(page.locator('.sync-label')).toHaveText('Synced');
 
-    // After 3+ seconds, should show syncing
-    await page.waitForTimeout(3200);
+    // Not yet just before 3s; after 3s, should show syncing
+    await advanceClock(page, 2800);
+    await expect(page.locator('.sync-label')).toHaveText('Synced');
+    await advanceClock(page, 400);
     await expect(page.locator('.sync-label')).toHaveText('Syncing…');
 
     // Going back to synced should be immediate
@@ -170,14 +200,14 @@ test.describe('Sync Status - UI Indicator', () => {
   });
 
   test('quick sync cycle does not flash yellow', async ({ page }) => {
-    await setupPage(page);
+    await setupPageWithPausedClock(page);
     await configureSyncGlobals(page);
     await setSyncState(page, { enabled: true, realtimeConnected: true });
     await expect(page.locator('.sync-label')).toHaveText('Synced');
 
     // Brief syncing → synced (under 3s)
     await setSyncState(page, { enabled: true, syncing: true, realtimeConnected: true });
-    await page.waitForTimeout(500);
+    await advanceClock(page, 500);
     await setSyncState(page, { enabled: true, syncing: false, realtimeConnected: true });
 
     // Should never have shown yellow
@@ -224,13 +254,15 @@ test.describe('Sync Status - UI Indicator', () => {
   });
 
   test('shows yellow dot when syncing state displays', async ({ page }) => {
-    await setupPage(page);
+    await setupPageWithPausedClock(page);
     await configureSyncGlobals(page);
     await setSyncState(page, { enabled: true, realtimeConnected: true });
+    await expect(page.locator('.sync-label')).toHaveText('Synced');
 
     // Transition to syncing and wait for 3s delay
     await setSyncState(page, { enabled: true, syncing: true, realtimeConnected: true });
-    await page.waitForTimeout(3200);
+    await advanceClock(page, 3200);
+    await expect(page.locator('.sync-label')).toHaveText('Syncing…');
 
     const dot = page.locator('.sync-dot');
     const bgColor = await dot.evaluate((el: HTMLElement) => el.style.backgroundColor);
@@ -239,12 +271,13 @@ test.describe('Sync Status - UI Indicator', () => {
   });
 
   test('label fade resets when re-entering synced', async ({ page }) => {
-    await setupPage(page);
+    await setupPageWithPausedClock(page);
     await configureSyncGlobals(page);
     await setSyncState(page, { enabled: true, realtimeConnected: true });
+    await expect(page.locator('.sync-label')).toHaveText('Synced');
 
     // Wait for fade
-    await page.waitForTimeout(5200);
+    await advanceClock(page, 5200);
     await expect(page.locator('.sync-label')).toHaveClass(/faded/);
 
     // Go to error then back to synced
@@ -255,12 +288,12 @@ test.describe('Sync Status - UI Indicator', () => {
     await expect(page.locator('.sync-label')).not.toHaveClass(/faded/);
 
     // And should fade again after 5s
-    await page.waitForTimeout(5200);
+    await advanceClock(page, 5200);
     await expect(page.locator('.sync-label')).toHaveClass(/faded/);
   });
 
   test('synced label fades out after 5 seconds', async ({ page }) => {
-    await setupPage(page);
+    await setupPageWithPausedClock(page);
     await configureSyncGlobals(page);
     await setSyncState(page, { enabled: true, realtimeConnected: true });
 
@@ -268,18 +301,21 @@ test.describe('Sync Status - UI Indicator', () => {
     // Visible initially
     await expect(label).not.toHaveClass(/faded/);
 
-    // After 5+ seconds, label should have faded class
-    await page.waitForTimeout(5200);
+    // Not yet just before 5s; after 5s, label should have faded class
+    await advanceClock(page, 4800);
+    await expect(label).not.toHaveClass(/faded/);
+    await advanceClock(page, 400);
     await expect(label).toHaveClass(/faded/);
   });
 
   test('label reappears when state changes from synced', async ({ page }) => {
-    await setupPage(page);
+    await setupPageWithPausedClock(page);
     await configureSyncGlobals(page);
     await setSyncState(page, { enabled: true, realtimeConnected: true });
+    await expect(page.locator('.sync-label')).toHaveText('Synced');
 
     // Wait for fade
-    await page.waitForTimeout(5200);
+    await advanceClock(page, 5200);
     await expect(page.locator('.sync-label')).toHaveClass(/faded/);
 
     // Error state should bring label back

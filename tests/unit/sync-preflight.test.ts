@@ -4,7 +4,7 @@ import { AddressInfo } from 'node:net';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkSyncServices } from '../sync-preflight';
+import { checkSyncServices, SYNC_PREFLIGHT_DEFAULTS } from '../sync-preflight';
 
 // The sync e2e suites need local Supabase and a healthy `vercel dev`. When
 // either is down, fail once with a clear message instead of failing every
@@ -80,7 +80,10 @@ describe('checkSyncServices', () => {
   it('waits for /api/state to recover from transient errors', async () => {
     const supabaseUrl = await healthySupabase();
     let calls = 0;
-    const apiUrl = await serve(() => (++calls < 3 ? { status: 500, body: 'warming up' } : { status: 200, body: '[]' }));
+    const apiUrl = await serve(path => {
+      if (!path.startsWith('/api/state')) return { status: 200, body: '{}' };
+      return ++calls < 3 ? { status: 500, body: 'warming up' } : { status: 200, body: '[]' };
+    });
     await expect(checkSyncServices({ supabaseUrl, apiUrl, token: 't', timeoutMs: 2000, intervalMs: 20 })).resolves.toBeUndefined();
     expect(calls).toBe(3);
   });
@@ -94,5 +97,62 @@ describe('checkSyncServices', () => {
     const apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     await checkSyncServices({ supabaseUrl, apiUrl, token: 'secret-token', ...fast });
     expect(auth).toBe('Bearer secret-token');
+  });
+
+  // A cold vercel dev compiles the function on the first request, which can
+  // take well over 10s on a loaded machine (issue #218). An attempt may use the
+  // whole remaining window, so a slow first response is waited for, not cut off.
+  it('waits for a slow first response instead of cutting it off', async () => {
+    const supabaseUrl = await healthySupabase();
+    let calls = 0;
+    const server = createServer((req, res) => {
+      if (req.url?.startsWith('/api/state')) calls++;
+      setTimeout(() => res.end('[]'), 400);
+    });
+    servers.push(server);
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+    const apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await checkSyncServices({ supabaseUrl, apiUrl, token: 't', timeoutMs: 2000, intervalMs: 20, attemptTimeoutMs: 1000 });
+    expect(calls).toBe(1);
+  });
+
+  it('gives up when the window ends, even mid-request', async () => {
+    const supabaseUrl = await healthySupabase();
+    const server = createServer(() => { /* never responds */ });
+    servers.push(server);
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+    const apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const started = Date.now();
+    const err = await checkSyncServices({ supabaseUrl, apiUrl, token: 't', timeoutMs: 300, intervalMs: 50 }).catch(e => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toContain('/api/state');
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('defaults to a window long enough for a cold vercel dev', () => {
+    expect(SYNC_PREFLIGHT_DEFAULTS.timeoutMs).toBeGreaterThanOrEqual(120_000);
+    expect(SYNC_PREFLIGHT_DEFAULTS.attemptTimeoutMs).toBeGreaterThanOrEqual(60_000);
+  });
+
+  // Each API function compiles on its first request, so warm /api/events too;
+  // otherwise the first events test pays for the cold compile (issue #218).
+  it('also checks /api/events, warming it up', async () => {
+    const supabaseUrl = await healthySupabase();
+    const paths: string[] = [];
+    const apiUrl = await serve(path => { paths.push(path); return { status: 200, body: '{}' }; });
+    await checkSyncServices({ supabaseUrl, apiUrl, token: 't', ...fast });
+    expect(paths.some(p => p.startsWith('/api/state'))).toBe(true);
+    expect(paths.some(p => p.startsWith('/api/events'))).toBe(true);
+  });
+
+  it('reports /api/events when it keeps failing', async () => {
+    const supabaseUrl = await healthySupabase();
+    const apiUrl = await serve(path => (path.startsWith('/api/events')
+      ? { status: 500, body: 'events broke' }
+      : { status: 200, body: '{}' }));
+    const err = await checkSyncServices({ supabaseUrl, apiUrl, token: 't', ...fast }).catch(e => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toContain('/api/events');
+    expect(err.message).toContain('events broke');
   });
 });

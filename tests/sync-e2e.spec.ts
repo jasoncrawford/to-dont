@@ -879,8 +879,8 @@ test.describe('E2E Sync Diagnostic', () => {
       items => items.some(i => i.text === 'My Section' && i.type === 'section' && i.level === 2),
       'section "My Section" to appear in database with level=2'
     );
-    expect(dbItems[0].level).toBe(2);
-    console.log('Before promote - level:', dbItems[0].level);
+    expect(dbItems.find(i => i.text === 'My Section')?.level).toBe(2);
+    console.log('Before promote - level:', dbItems.find(i => i.text === 'My Section')?.level);
 
     // Promote to level 1
     await sectionText.click();
@@ -892,8 +892,8 @@ test.describe('E2E Sync Diagnostic', () => {
       items => items.some(i => i.text === 'My Section' && i.level === 1),
       'section "My Section" to have level=1 in database'
     );
-    console.log('After promote - level:', dbItems[0].level);
-    expect(dbItems[0].level).toBe(1);
+    console.log('After promote - level:', dbItems.find(i => i.text === 'My Section')?.level);
+    expect(dbItems.find(i => i.text === 'My Section')?.level).toBe(1);
     console.log('✓ Section promotion synced to database');
   });
 
@@ -935,8 +935,8 @@ test.describe('E2E Sync Diagnostic', () => {
       items => items.some(i => i.text === 'Level 1 Section' && i.type === 'section' && i.level === 1),
       'section "Level 1 Section" to appear in database with level=1'
     );
-    expect(dbItems[0].level).toBe(1);
-    console.log('Before demote - level:', dbItems[0].level);
+    expect(dbItems.find(i => i.text === 'Level 1 Section')?.level).toBe(1);
+    console.log('Before demote - level:', dbItems.find(i => i.text === 'Level 1 Section')?.level);
 
     // Demote to level 2
     await sectionText.click();
@@ -948,8 +948,8 @@ test.describe('E2E Sync Diagnostic', () => {
       items => items.some(i => i.text === 'Level 1 Section' && i.level === 2),
       'section "Level 1 Section" to have level=2 in database'
     );
-    console.log('After demote - level:', dbItems[0].level);
-    expect(dbItems[0].level).toBe(2);
+    console.log('After demote - level:', dbItems.find(i => i.text === 'Level 1 Section')?.level);
+    expect(dbItems.find(i => i.text === 'Level 1 Section')?.level).toBe(2);
     console.log('✓ Section demotion synced to database');
   });
 
