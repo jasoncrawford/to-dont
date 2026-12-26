@@ -3,6 +3,7 @@ import {
   setupPage,
   addTodo,
   getStoredTodos,
+  getStoredText,
   CMD,
   setVirtualTime,
 } from './helpers';
@@ -37,11 +38,9 @@ test.describe('Hyperlink Support', () => {
       await urlInput.press('Enter');
 
       // Verify stored text has link
-      await page.waitForTimeout(400); // debounce
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).toContain('<a href="https://example.com"');
-      expect(stored[0].text).toContain('website</a>');
-      expect(stored[0].text).toContain('rel="noopener noreferrer"');
+      await expect.poll(() => getStoredText(page)).toContain('<a href="https://example.com"');
+      await expect.poll(() => getStoredText(page)).toContain('website</a>');
+      await expect.poll(() => getStoredText(page)).toContain('rel="noopener noreferrer"');
     });
 
     test('should edit existing link via Cmd+K', async ({ page }) => {
@@ -103,10 +102,8 @@ test.describe('Hyperlink Support', () => {
       // Click Remove
       await page.locator('.link-editor .remove-link').click();
 
-      await page.waitForTimeout(400);
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).not.toContain('<a');
-      expect(stored[0].text).toContain('here');
+      await expect.poll(() => getStoredText(page)).not.toContain('<a');
+      expect(await getStoredText(page)).toContain('here');
     });
 
     test('should close link editor on Escape', async ({ page }) => {
@@ -191,11 +188,9 @@ test.describe('Hyperlink Support', () => {
         el.dispatchEvent(pasteEvent);
       });
 
-      await page.waitForTimeout(400);
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).toContain('<a href="https://example.com"');
-      expect(stored[0].text).toContain('here</a>');
-      expect(stored[0].text).toContain('rel="noopener noreferrer"');
+      await expect.poll(() => getStoredText(page)).toContain('<a href="https://example.com"');
+      await expect.poll(() => getStoredText(page)).toContain('here</a>');
+      await expect.poll(() => getStoredText(page)).toContain('rel="noopener noreferrer"');
     });
 
     test('should auto-linkify when pasting bare URL', async ({ page }) => {
@@ -217,11 +212,9 @@ test.describe('Hyperlink Support', () => {
         el.dispatchEvent(pasteEvent);
       });
 
-      await page.waitForTimeout(400);
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).toContain('<a href="https://example.com"');
-      expect(stored[0].text).toContain('>https://example.com</a>');
-      expect(stored[0].text).toContain('rel="noopener noreferrer"');
+      await expect.poll(() => getStoredText(page)).toContain('<a href="https://example.com"');
+      await expect.poll(() => getStoredText(page)).toContain('>https://example.com</a>');
+      await expect.poll(() => getStoredText(page)).toContain('rel="noopener noreferrer"');
     });
 
     test('should not linkify non-URL paste', async ({ page }) => {
@@ -242,10 +235,9 @@ test.describe('Hyperlink Support', () => {
         el.dispatchEvent(pasteEvent);
       });
 
-      await page.waitForTimeout(400);
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).not.toContain('<a');
-      expect(stored[0].text).toContain('Hello world');
+      // Wait for the paste to be saved, then check it wasn't linkified
+      await expect.poll(() => getStoredText(page)).toContain('Hello world');
+      expect(await getStoredText(page)).not.toContain('<a');
     });
   });
 
@@ -344,11 +336,10 @@ test.describe('Hyperlink Support', () => {
         el.dispatchEvent(pasteEvent);
       });
 
-      await page.waitForTimeout(400);
-      const stored = await getStoredTodos(page);
       // Should have the text but no HTML tags (plain text paste strips everything)
-      expect(stored[0].text).not.toContain('<b>');
-      expect(stored[0].text).not.toContain('<script>');
+      await expect.poll(() => getStoredText(page)).toContain('bold');
+      expect(await getStoredText(page)).not.toContain('<b>');
+      expect(await getStoredText(page)).not.toContain('<script>');
     });
 
     test('should sanitize HTML in stored text', async ({ page }) => {
@@ -371,9 +362,7 @@ test.describe('Hyperlink Support', () => {
       await textEl.pressSequentially(' ');
       await page.locator('body').click({ position: { x: 10, y: 10 } });
 
-      await page.waitForTimeout(400);
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).not.toContain('<script>');
+      await expect.poll(() => getStoredText(page)).not.toContain('<script>');
     });
   });
 

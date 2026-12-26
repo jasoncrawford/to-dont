@@ -43,6 +43,16 @@ const SYNC_TEST_PORT = ports.api;
 const PREVIEW_PORT = ports.preview;
 const SYNC_UI_PORT = ports.syncUi;
 
+// Startup can be slow on a heavily loaded machine, e.g. when several checkouts
+// run the suite at once (issue #218); Playwright's default is 60s.
+const WEB_SERVER_TIMEOUT_MS = 180_000;
+
+// Locally, Playwright defaults to half the cores. TEST_WORKERS caps it, so
+// concurrent runs in several checkouts don't overcommit the machine.
+const workers = process.env.TEST_WORKERS
+  ? Number(process.env.TEST_WORKERS)
+  : process.env.CI ? 4 : undefined;
+
 export default defineConfig({
   testDir: './tests',
   // In CI, put test artifacts outside the project dir so vercel dev's file
@@ -51,7 +61,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 4 : undefined,
+  workers,
   reporter: 'list',
   use: {
     trace: 'on-first-retry',
@@ -114,6 +124,7 @@ export default defineConfig({
       command: `npx env-cmd -f .env.test npx vite --port ${VITE_PORT} --strictPort`,
       port: VITE_PORT,
       reuseExistingServer: false,
+      timeout: WEB_SERVER_TIMEOUT_MS,
     },
     {
       // Built without Supabase config: sync is off, so the policy is exercised
@@ -121,8 +132,8 @@ export default defineConfig({
       command: `npx vite build --outDir node_modules/.csp-test-dist --emptyOutDir && npx vite preview --outDir node_modules/.csp-test-dist --port ${PREVIEW_PORT} --strictPort`,
       port: PREVIEW_PORT,
       reuseExistingServer: false,
+      timeout: WEB_SERVER_TIMEOUT_MS,
       env: { SUPABASE_URL: '', SUPABASE_ANON_KEY: '' },
-      timeout: 120_000,
     },
     {
       // Serves the app for sync-e2e and proxies /api to vercel dev, like
@@ -132,6 +143,7 @@ export default defineConfig({
       command: `npx env-cmd -f .env.test npx vite --port ${SYNC_UI_PORT} --strictPort --bypass-lock`,
       port: SYNC_UI_PORT,
       reuseExistingServer: false,
+      timeout: WEB_SERVER_TIMEOUT_MS,
       env: { API_PROXY_TARGET: `http://localhost:${SYNC_TEST_PORT}` },
     },
     {
@@ -140,6 +152,7 @@ export default defineConfig({
       command: `: > "$VERCEL_DEV_LOG" && npx env-cmd -f .env.test npx vercel dev --listen ${SYNC_TEST_PORT} 2>&1 >> "$VERCEL_DEV_LOG" | tee -a "$VERCEL_DEV_LOG" >&2`,
       port: SYNC_TEST_PORT,
       reuseExistingServer: false,
+      timeout: WEB_SERVER_TIMEOUT_MS,
     },
   ],
 });

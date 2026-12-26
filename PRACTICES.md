@@ -91,7 +91,7 @@ npx supabase start
 npx supabase db push
 ```
 
-Playwright starts `vercel dev` itself. A `sync-setup` project (`tests/sync-services.setup.ts`) runs first and checks that Supabase is reachable and that `GET /api/state` on the test API succeeds, retrying for up to 30s. If not, it fails once with the cause (e.g. "Local Supabase is not running") and the sync projects don't run, instead of every sync test failing on its own.
+Playwright starts `vercel dev` itself. A `sync-setup` project (`tests/sync-services.setup.ts`) runs first and checks that Supabase is reachable and that `GET /api/state` and `GET /api/events` on the test API succeed, retrying for up to 3 minutes. `vercel dev` compiles each function on its first request, which can take a minute on a loaded machine, so a single attempt may run up to 90s; the check also warms the functions up for the tests. If not, it fails once with the cause (e.g. "Local Supabase is not running") and the sync projects don't run, instead of every sync test failing on its own.
 
 All checkouts on a machine share the one local Supabase, and the sync tests clear every user's events (`DELETE /api/events`), so only one test run may be in the sync projects at a time. `sync-setup` first takes a lock file, `to-dont-sync-e2e.lock` in the OS temp dir, waiting up to 20 minutes if another run holds it ("Waiting for another test run (process N) to finish the sync suites"). The `sync-teardown` project releases it when the sync projects finish. The lock records the Playwright runner's pid and is reclaimed if that process has exited, so a killed run doesn't leave it stuck (`tests/run-lock.ts`). Runs on code from before the lock existed don't take it, so they can still collide with yours.
 
@@ -129,6 +129,14 @@ Playwright starts four web servers. Their ports come from env vars. A port whose
 | `TEST_SYNC_UI_PORT` | Vite dev server for `sync-e2e`, proxying `/api` to `vercel dev` (`API_PROXY_TARGET`) |
 
 Set one to pin that server's port, e.g. to keep it stable while debugging (`TEST_APP_PORT=8173 npx playwright test --headed`). `playwright.config.ts` assigns the ports once (`assignTestPorts` in `tests/test-ports.ts`) and writes them to `process.env`, where workers inherit them. Don't hardcode ports in tests: use a relative URL (resolved against the project's `baseURL`, as `APP_URL` in `tests/helpers.ts` does) or `testServerUrl('api')`. `tests/unit/test-ports.test.ts` fails if a test file contains `localhost:<port>`.
+
+### Tests on a Loaded Machine
+Several checkouts can run `npm test` at once, so tests must not assume the machine is fast (#218):
+
+- **No fixed sleeps before an assertion.** Instead of `waitForTimeout(400)` then reading state once, use an auto-retrying assertion: `await expect(locator).toHaveText(...)`, or `await expect.poll(() => getStoredText(page)).toContain(...)` for localStorage. Poll for a positive result first; a negative check like `not.toContain('<a')` can pass before the change it tests has happened.
+- **Timers in the app (`setTimeout` delays, fades): use a fake clock.** `page.clock.install()` before the page loads, pause it, then advance it explicitly, as `tests/sync-status.spec.ts` does. The assertion then doesn't depend on how long real time took.
+- **Web servers** get 3 minutes to start (`WEB_SERVER_TIMEOUT_MS` in `playwright.config.ts`).
+- **Workers:** Playwright uses half the cores locally by default, so several concurrent runs can overcommit the machine. Cap it with `TEST_WORKERS`, e.g. `TEST_WORKERS=2 npm test`. CI uses 4.
 
 ### Test Mode
 Tests run with `?test-mode=1` which enables virtual time manipulation for testing decay without waiting 14 days.
