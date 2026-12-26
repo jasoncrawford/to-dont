@@ -2,6 +2,7 @@
 // without a server.
 
 import type { EventPayload } from './events';
+import { SETTINGS_ITEM_ID, SETTINGS_FIELDS, isValidFadePauses } from './settings';
 
 // The sync client pushes in batches of this size (PUSH_BATCH_SIZE in src/lib/sync.js).
 export const MAX_EVENTS_PER_REQUEST = 500;
@@ -43,7 +44,12 @@ function validateEvent(e: unknown): EventPayload | string {
   if (typeof e.type !== 'string' || !EVENT_TYPES.has(e.type)) return 'unknown type';
 
   const field = e.field ?? null;
-  if (e.type === 'field_changed') {
+  if (e.itemId === SETTINGS_ITEM_ID) {
+    // Account settings (lib/settings.ts): only field changes to settings fields
+    if (e.type !== 'field_changed') return `${e.type} not allowed on settings`;
+    if (typeof field !== 'string' || !SETTINGS_FIELDS.has(field)) return 'unknown settings field';
+    if (field === 'fadePauses' && !isValidFadePauses(e.value)) return 'invalid fadePauses';
+  } else if (e.type === 'field_changed') {
     if (typeof field !== 'string' || !FIELDS.has(field)) return 'unknown field';
   } else if (field !== null) {
     return `field must be null for ${e.type}`;

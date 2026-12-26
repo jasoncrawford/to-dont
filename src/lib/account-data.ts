@@ -10,6 +10,7 @@ const LAST_USER_KEY = 'decay-user-id';
 
 const ACCOUNT_DATA_KEYS = [
   'decay-todos',
+  'decay-settings',
   'decay-events',
   'decay-event-cursor',
   'decay-client-id',

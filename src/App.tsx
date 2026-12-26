@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback } from 'react';
-import { loadTodos, useStateVersion, useViewMode, useAuthState } from './store';
+import { loadTodos, loadSettings, useStateVersion, useViewMode, useAuthState } from './store';
 import { UPDATE_INTERVAL } from './utils';
 import { useFocusManager } from './hooks/useFocusManager';
 import { useTodoActions } from './hooks/useTodoActions';
@@ -14,6 +14,7 @@ import { TodoList } from './components/TodoList';
 import { Login } from './components/Login';
 import { getSupabaseClient } from './lib/supabase-client';
 import { isSnoozed } from './lib/snooze';
+import { isFadePaused } from './lib/fade-pause';
 
 export default function App() {
   useStateVersion(); // subscribe to state changes
@@ -90,6 +91,7 @@ export default function App() {
   const activeItems = todos.filter(t => !t.archived && !isSnoozed(t, now));
   const importantItems = activeItems.filter(t => !t.completed && t.important && t.type !== 'section');
   const hasCompletedItems = todos.some(t => t.completed && !t.archived);
+  const fadePaused = isFadePaused(loadSettings().fadePauses);
 
   return (
     <>
@@ -104,6 +106,16 @@ export default function App() {
             onClick={actions.archiveCompleted}
           >
             Archive completed
+          </button>
+          <button
+            id="pauseFadingBtn"
+            className="archive-completed-btn"
+            aria-pressed={fadePaused}
+            title={fadePaused ? 'Fading is paused' : 'Stop items fading, e.g. while on vacation'}
+            style={{ marginLeft: 8 }}
+            onClick={actions.toggleFadePause}
+          >
+            {fadePaused ? 'Resume fading' : 'Pause fading'}
           </button>
         </div>
       )}

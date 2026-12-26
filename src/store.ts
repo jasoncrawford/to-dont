@@ -4,6 +4,7 @@ import type { SyncState, SyncStatus } from './lib/sync-status';
 import { getSupabaseClient } from './lib/supabase-client';
 import { claimAccountData, clearAccountData } from './lib/account-data';
 import type { Session } from '@supabase/supabase-js';
+import type { Settings } from '../lib/settings';
 
 // In-memory cache for parsed todos
 let _todosCacheJson: string | null = null;
@@ -25,6 +26,20 @@ export function loadTodos(): TodoItem[] {
   _todosCacheJson = data;
   _todosCacheParsed = JSON.parse(data);
   return _todosCacheParsed!.slice();
+}
+
+// Account settings, materialized by event-log.js from the event log
+let _settingsCacheJson: string | null = null;
+let _settingsCache: Settings = { fadePauses: [] };
+
+export function loadSettings(): Settings {
+  const data = localStorage.getItem('decay-settings');
+  if (!data) return { fadePauses: [] };
+  if (data !== _settingsCacheJson) {
+    _settingsCacheJson = data;
+    _settingsCache = JSON.parse(data);
+  }
+  return _settingsCache;
 }
 
 export function saveTodos(todos: TodoItem[]): void {

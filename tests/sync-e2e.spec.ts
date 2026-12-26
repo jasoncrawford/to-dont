@@ -329,6 +329,43 @@ test.describe('E2E Sync Diagnostic', () => {
     }
   });
 
+  test('pausing fading syncs to another browser', async () => {
+    const context2 = await browser.newContext();
+    const page2 = await context2.newPage();
+
+    try {
+      await page2.goto('about:blank');
+      await page2.goto(APP_URL);
+      await page2.evaluate(() => { localStorage.clear(); localStorage.setItem('decay-todos-view-mode', 'active'); });
+      await page2.reload();
+      await page2.waitForLoadState('domcontentloaded');
+
+      const page2SyncReady = waitForConsoleMessages(page2, [
+        '[Sync] ✓ Enabled',
+        '[Sync] Realtime status: SUBSCRIBED',
+      ], 30000);
+      await signInOnPage(page2);
+      await page2.evaluate(() => window.render());
+      await page2SyncReady;
+
+      await expect(page2.locator('#pauseFadingBtn')).toHaveText('Pause fading');
+      await page.locator('#pauseFadingBtn').click();
+
+      // The server accepts the settings event and pushes it to page 2
+      await expect.poll(
+        () => page.evaluate(() => (window as any).EventLog.getUnpushedEvents().length),
+        { timeout: 20000 },
+      ).toBe(0);
+      expect(await page.evaluate(() => (window as any).EventLog.getRejectedEvents().length)).toBe(0);
+      await expect(page2.locator('#pauseFadingBtn')).toHaveText('Resume fading', { timeout: 20000 });
+
+      // Settings never show up as an item
+      expect(await apiGet('/api/state')).toEqual([]);
+    } finally {
+      await context2.close();
+    }
+  });
+
   test('marking item important syncs to database', async () => {
     // Create an item
     await page.waitForSelector('.new-item', { state: 'visible' });
