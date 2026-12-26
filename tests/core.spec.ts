@@ -8,6 +8,7 @@ import {
   toggleImportant,
   deleteTodo,
   getStoredTodos,
+  getStoredText,
   setVirtualTime,
   CMD,
   clickMenuItem,
@@ -243,7 +244,7 @@ test.describe('Core Todo Functionality', () => {
       const initialTextUpdatedAt = stored[0].textUpdatedAt;
       expect(initialTextUpdatedAt).toBeDefined();
 
-      // Small delay so timestamps differ
+      // Deliberate gap so the edit's timestamp is later (not a wait for state)
       await page.waitForTimeout(50);
 
       // Edit the text
@@ -256,10 +257,9 @@ test.describe('Core Todo Functionality', () => {
 
       // Blur to trigger updateTodoText
       await page.locator('body').click({ position: { x: 10, y: 10 } });
-      await page.waitForTimeout(100);
+      await expect.poll(() => getStoredText(page)).toBe('Edited text');
 
       const updated = await getStoredTodos(page);
-      expect(updated[0].text).toBe('Edited text');
       expect(updated[0].textUpdatedAt).toBeGreaterThan(initialTextUpdatedAt);
     });
 
@@ -279,11 +279,7 @@ test.describe('Core Todo Functionality', () => {
       // Click elsewhere to blur and trigger save
       await page.locator('body').click({ position: { x: 10, y: 10 } });
 
-      // Wait a bit for save to process
-      await page.waitForTimeout(100);
-
-      const stored = await getStoredTodos(page);
-      expect(stored[0].text).toBe('Updated text');
+      await expect.poll(() => getStoredText(page)).toBe('Updated text');
     });
 
     test('should keep empty items when blurred', async ({ page }) => {
@@ -298,14 +294,11 @@ test.describe('Core Todo Functionality', () => {
 
       // Blur
       await page.locator('body').click({ position: { x: 10, y: 10 } });
-      await page.waitForTimeout(100);
 
-      // Item should still exist (there may also be an empty trailing item from addTodo)
-      const todoCount = await page.locator('.todo-item').count();
-      expect(todoCount).toBeGreaterThanOrEqual(1);
-
-      const stored = await getStoredTodos(page);
-      expect(stored.some((t: any) => t.text === '' || t.text === 'Will be emptied')).toBe(true);
+      // The cleared text is saved, and the item still exists
+      await expect.poll(() => getStoredText(page)).toBe('');
+      await expect(page.locator('.todo-item')).toHaveCount(1);
+      expect(await getStoredTodos(page)).toHaveLength(1);
     });
 
     test('should paste as plain text', async ({ page }) => {
@@ -328,9 +321,8 @@ test.describe('Core Todo Functionality', () => {
         el.dispatchEvent(pasteEvent);
       });
 
-      await page.waitForTimeout(100);
-
       // Should have plain text, not HTML
+      await expect(textEl).toContainText('bold text');
       const html = await textEl.innerHTML();
       expect(html).not.toContain('<b>');
       expect(html).toContain('bold text');
@@ -382,24 +374,20 @@ test.describe('Core Todo Functionality', () => {
       await textEl.click();
       await textEl.press('End');
       await textEl.pressSequentially('!');
-      await page.waitForTimeout(100);
-
-      let stored = await getStoredTodos(page);
-      expect(stored[0].important).toBe(true);
+      await expect.poll(async () => (await getStoredTodos(page))[0].important).toBe(true);
 
       // Click the button to turn OFF importance
       const todo = page.locator('.todo-item').first();
       await clickMenuItem(todo, /^Mark (not )?important$/);
 
-      stored = await getStoredTodos(page);
+      let stored = await getStoredTodos(page);
       expect(stored[0].important).toBe(false);
 
       // Now edit the text (add something, not a !)
       await textEl.click();
       await textEl.press('Home');
       await textEl.pressSequentially('My ');
-
-      await page.waitForTimeout(100);
+      await expect.poll(() => getStoredText(page)).toBe('My Task!');
 
       // Important should still be false (editing didn't re-trigger)
       stored = await getStoredTodos(page);

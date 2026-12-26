@@ -448,6 +448,7 @@ test.describe('Hyperlink Support', () => {
       });
 
       await page.locator('.todo-item .text a').click({ button: 'right' });
+      // Deliberate negative wait: give a (wrong) popup or menu time to appear
       await page.waitForTimeout(400);
 
       expect(popups).toBe(0);

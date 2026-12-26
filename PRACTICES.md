@@ -134,6 +134,7 @@ Set one to pin that server's port, e.g. to keep it stable while debugging (`TEST
 Several checkouts can run `npm test` at once, so tests must not assume the machine is fast (#218):
 
 - **No fixed sleeps before an assertion.** Instead of `waitForTimeout(400)` then reading state once, use an auto-retrying assertion: `await expect(locator).toHaveText(...)`, or `await expect.poll(() => getStoredText(page)).toContain(...)` for localStorage. Poll for a positive result first; a negative check like `not.toContain('<a')` can pass before the change it tests has happened.
+- **Remaining `waitForTimeout` calls are deliberate.** They are steps inside a touch gesture, or *negative waits* that give something time to (wrongly) happen before checking it didn't. Mark a new negative wait with a `// Deliberate negative wait: ...` comment so it isn't mistaken for a sleep to replace (#222).
 - **Timers in the app (`setTimeout` delays, fades): use a fake clock.** `page.clock.install()` before the page loads, pause it, then advance it explicitly, as `tests/sync-status.spec.ts` does. The assertion then doesn't depend on how long real time took.
 - **Web servers** get 3 minutes to start (`WEB_SERVER_TIMEOUT_MS` in `playwright.config.ts`).
 - **Workers:** Playwright uses half the cores locally by default, so several concurrent runs can overcommit the machine. Cap it with `TEST_WORKERS`, e.g. `TEST_WORKERS=2 npm test`. CI uses 4.

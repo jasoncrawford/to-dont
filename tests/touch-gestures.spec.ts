@@ -36,8 +36,8 @@ async function swipeLeft(page: import('@playwright/test').Page, element: import(
     await client.detach();
   }
 
-  // Allow snap animation
-  await page.waitForTimeout(300);
+  // No wait for the snap animation: callers poll (expectTrayOpen) or use
+  // Playwright actions, which wait for elements to be stable.
 }
 
 /**
@@ -166,6 +166,7 @@ test.describe('Touch Gestures', () => {
         await client.detach();
       }
 
+      // Deliberate negative wait: give a (wrong) swipe time to apply
       await page.waitForTimeout(200);
 
       // Content should not be translated
@@ -285,6 +286,8 @@ test.describe('Touch Gestures', () => {
           touchPoints: [{ x: startX, y: startY + 50 }],
         });
 
+        // Deliberate negative wait: past the long-press timer, which the
+        // move should have cancelled
         await page.waitForTimeout(400);
 
         // No drag clone should appear
@@ -308,6 +311,7 @@ test.describe('Touch Gestures', () => {
       const item = page.locator('.todo-item').first();
       await item.tap();
 
+      // Deliberate negative wait: past the long-press timer
       await page.waitForTimeout(500);
 
       // No drag clone should appear
@@ -374,9 +378,9 @@ test.describe('Touch Gestures', () => {
       } finally {
         await client.detach();
       }
-      await page.waitForTimeout(300);
 
-      // Tray should be closed
+      // Tray should be closed (polled, so the tap has been handled before
+      // the focus check below)
       await expect(todoContent).toHaveJSProperty('style.transform', '');
 
       // Text should NOT be focused

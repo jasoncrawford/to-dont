@@ -437,9 +437,9 @@ test.describe('E2E Sync Diagnostic', () => {
     // Reorder: move item2 up using keyboard
     await page.locator(`.todo-item .text:text-is("${item2Text}")`).click();
     await page.keyboard.press(`${CMD}+Shift+ArrowUp`);
-    await page.waitForTimeout(100);
 
     // Verify UI order changed
+    await expect(page.locator('.todo-item .text').first()).toHaveText(item2Text);
     const texts = await page.locator('.todo-item .text').allTextContents();
     console.log('UI order after reorder:', texts);
     expect(texts[0]).toBe(item2Text);
@@ -526,9 +526,9 @@ test.describe('E2E Sync Diagnostic', () => {
     // NOW reorder: move item2 up
     await page.locator(`.todo-item .text:text-is("${item2Text}")`).click();
     await page.keyboard.press(`${CMD}+Shift+ArrowUp`);
-    await page.waitForTimeout(100);
 
     // Verify UI order changed
+    await expect(page.locator('.todo-item .text').first()).toHaveText(item2Text);
     texts = await page.locator('.todo-item .text').allTextContents();
     console.log('After reorder UI order:', texts);
     expect(texts[0]).toBe(item2Text);
@@ -669,7 +669,7 @@ test.describe('E2E Sync Diagnostic', () => {
 
     // Add Item 3 - Enter creates new empty, type into it
     await browser1.keyboard.press('Enter');
-    await browser1.waitForTimeout(100);
+    await expect(browser1.locator('.todo-item .text').nth(2)).toBeFocused();
     await browser1.keyboard.type('Item 3');
     await browser1.locator('body').click({ position: { x: 10, y: 10 } });
     await browser1.waitForSelector('.todo-item .text:text-is("Item 3")');
@@ -702,11 +702,8 @@ test.describe('E2E Sync Diagnostic', () => {
     // Browser2 reorders: move Item 3 above Item 2
     await browser2.locator('.todo-item .text:text-is("Item 3")').click();
     await browser2.keyboard.press(`${CMD}+Shift+ArrowUp`);
-    await browser2.waitForTimeout(100);
 
-    browser2Texts = await browser2.locator('.todo-item .text').allTextContents();
-    console.log('Browser2 after reorder:', browser2Texts);
-    expect(browser2Texts).toEqual(['Item 1', 'Item 3', 'Item 2']);
+    await expect(browser2.locator('.todo-item .text')).toHaveText(['Item 1', 'Item 3', 'Item 2']);
 
     // Wait for Browser2's reorder to sync to database
     await waitForDbCondition(
@@ -766,7 +763,7 @@ test.describe('E2E Sync Diagnostic', () => {
     await todoText.click();
     await todoText.press(`${CMD}+a`);
     await todoText.press('Backspace');
-    await page.waitForTimeout(50);
+    await expect(todoText).toHaveText('');
     await todoText.press('Enter');
 
     // Should now be a section
@@ -808,7 +805,7 @@ test.describe('E2E Sync Diagnostic', () => {
     await todoText.click();
     await todoText.press(`${CMD}+a`);
     await todoText.press('Backspace');
-    await page.waitForTimeout(50);
+    await expect(todoText).toHaveText('');
     await todoText.press('Enter');
     await expect(page.locator('.section-header')).toHaveCount(1);
 
@@ -864,7 +861,7 @@ test.describe('E2E Sync Diagnostic', () => {
     await todoText.click();
     await todoText.press(`${CMD}+a`);
     await todoText.press('Backspace');
-    await page.waitForTimeout(50);
+    await expect(todoText).toHaveText('');
     await todoText.press('Enter');
 
     const sectionText = page.locator('.section-header .text').first();
@@ -1409,7 +1406,10 @@ test.describe('E2E Sync Diagnostic', () => {
     // The event log's LWW resolves the conflict in localStorage immediately
     // (far-future timestamp wins). Verify the materialized state is correct,
     // then trigger a render to reflect it in the DOM.
-    await page.waitForTimeout(500); // Wait for the event to be appended
+    await expect.poll(() => page.evaluate((text) => {
+      const events = JSON.parse(localStorage.getItem('decay-events') || '[]');
+      return events.some((e: { field?: string; value?: unknown }) => e.field === 'text' && e.value === text);
+    }, browserText), { message: 'browser text event appended' }).toBe(true);
 
     // Verify localStorage has the server's text (LWW resolution)
     const storedText = await page.evaluate(() => {
@@ -1559,7 +1559,8 @@ test.describe('E2E Sync Diagnostic', () => {
     // Click elsewhere to blur and trigger save to localStorage
     await page.locator('body').click({ position: { x: 10, y: 10 } });
 
-    // Wait for sync attempt to fail (debounce is ~2s, give it time to try and fail)
+    // Deliberate negative wait: give the sync attempt time to try and fail
+    // (debounce is ~2s) before checking the item did NOT reach the database
     await page.waitForTimeout(3000);
 
     // Verify item is NOT in database (we're offline, sync should have failed)

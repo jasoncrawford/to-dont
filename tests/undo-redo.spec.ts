@@ -148,12 +148,12 @@ test.describe('Undo/Redo', () => {
     const thirdText = page.locator('.todo-item .text').nth(2);
     await thirdText.click();
     await page.keyboard.press(`${CMD}+Shift+ArrowUp`);
-    expect(await getTodoTexts(page)).toEqual(['First', 'Third', 'Second']);
+    const texts = page.locator('.todo-item .text');
+    await expect(texts).toHaveText(['First', 'Third', 'Second']);
 
     // Undo should restore original order
     await page.keyboard.press(`${CMD}+z`);
-    await page.waitForTimeout(200);
-    expect(await getTodoTexts(page)).toEqual(['First', 'Second', 'Third']);
+    await expect(texts).toHaveText(['First', 'Second', 'Third']);
   });
 
   test('should undo archive completed', async ({ page }) => {
@@ -165,12 +165,11 @@ test.describe('Undo/Redo', () => {
     await page.locator('#archiveCompletedBtn').click();
 
     // Only active item visible
-    expect(await getTodoTexts(page)).toEqual(['Keep']);
+    await expect(page.locator('.todo-item .text')).toHaveText(['Keep']);
 
     // Undo the archive
     await page.keyboard.press(`${CMD}+z`);
-    await page.waitForTimeout(200);
-    expect(await getTodoTexts(page)).toHaveLength(2);
+    await expect(page.locator('.todo-item')).toHaveCount(2);
   });
 
   test('should clear redo stack on new action', async ({ page }) => {
@@ -191,6 +190,7 @@ test.describe('Undo/Redo', () => {
 
     // Redo should not re-delete Second (redo stack was cleared)
     await page.keyboard.press(`${CMD}+Shift+z`);
+    // Deliberate negative wait: give a (wrong) redo time to apply
     await page.waitForTimeout(200);
     expect(await getTodoTexts(page)).toEqual(['Second']);
   });

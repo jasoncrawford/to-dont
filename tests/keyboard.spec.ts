@@ -502,11 +502,12 @@ test.describe('Keyboard Navigation', () => {
       await secondText.click();
       await secondText.press('End');
       await page.keyboard.type('X');
-      await page.waitForTimeout(50);
+      await expect(secondText).toHaveText('WorldX');
       await page.keyboard.press('Backspace');
-      await page.waitForTimeout(50);
+      await expect(secondText).toHaveText('World');
 
       // Should still be two items (no merge happened)
+      await expect(page.locator('.todo-item')).toHaveCount(2);
       const stored = await getStoredTodos(page);
       expect(stored.length).toBe(2);
       expect(stored[0].text).toBe('Hello');
