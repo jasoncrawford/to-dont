@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { loadTodos, notifyStateChange, getViewMode } from '../store';
+import { loadTodos, loadSettings, notifyStateChange, getViewMode } from '../store';
 import {
   generateId, generatePositionBetween, getSiblings, getDescendantIds, splitOnArrow,
   buildConvertToSectionEvents, syncHierarchyFromLinearOrder,
@@ -7,6 +7,8 @@ import {
 import { sanitizeHTML, textLengthOfHTML, plainTextOfHTML } from '../lib/sanitize';
 import { pushUndo, isSaveSuppressed } from '../lib/undo-manager';
 import { isSnoozed, getClockStart } from '../lib/snooze';
+import { getFadeClockStart, isFadePaused, pauseFading, resumeFading } from '../lib/fade-pause';
+import { SETTINGS_ITEM_ID } from '../../lib/settings';
 import type { TodoItem, ViewMode } from '../types';
 import type { PendingFocus } from './useFocusManager';
 
@@ -674,10 +676,12 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
   const archiveOldItems = useCallback(() => {
     const todos = loadTodos();
     const now = window.getVirtualNow();
+    const { fadePauses } = loadSettings();
     const toArchive = todos.filter(t => {
       if (t.type === 'section') return false;
       if (t.important || t.completed || t.archived || isSnoozed(t, now)) return false;
-      return (now - getClockStart(t)) / (1000 * 60 * 60 * 24) >= 14;
+      const clockStart = getFadeClockStart(getClockStart(t), now, fadePauses);
+      return (now - clockStart) / (1000 * 60 * 60 * 24) >= 14;
     });
 
     if (toArchive.length > 0) {
@@ -747,6 +751,15 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     );
   }, []);
 
+  // Not undoable: the button toggles it back
+  const toggleFadePause = useCallback(() => {
+    const { fadePauses } = loadSettings();
+    const now = window.getVirtualNow();
+    const next = isFadePaused(fadePauses) ? resumeFading(fadePauses, now) : pauseFading(fadePauses, now);
+    window.EventLog.emitFieldChanged(SETTINGS_ITEM_ID, 'fadePauses', next);
+    notifyStateChange();
+  }, []);
+
   const reorderTodo = useCallback((draggedId: string, targetId: string) => {
     withUndo(
       { itemId: draggedId },
@@ -807,6 +820,7 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     snoozeTodo,
     unsnoozeTodo,
     reorderTodo,
+    toggleFadePause,
   };
 }
 

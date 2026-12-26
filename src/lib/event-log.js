@@ -5,9 +5,11 @@
 // backward compatibility with existing code that reads it.
 
 import { projectState } from '../../lib/project-state';
+import { projectSettings, latestSettingsEvents } from '../../lib/settings';
 
 const EVENTS_KEY = 'decay-events';
 const TODOS_KEY = 'decay-todos';
+const SETTINGS_KEY = 'decay-settings';
 const CLIENT_ID_KEY = 'decay-client-id';
 
 // In-memory cache for the event log JSON string
@@ -95,13 +97,22 @@ function appendEvents(newEvents) {
   }
 
   // Re-project and materialize state
-  const state = projectState(events);
-  materializeState(state);
+  rematerialize(events);
 
   // Notify sync layer
   if (window.ToDoSync && window.ToDoSync.onEventsAppended) {
     window.ToDoSync.onEventsAppended(newEvents);
   }
+}
+
+// Project the log into items and settings and cache both in localStorage
+function rematerialize(events) {
+  materializeSettings(events);
+  materializeState(projectState(events));
+}
+
+function materializeSettings(events) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(projectSettings(events)));
 }
 
 function materializeState(state) {
@@ -182,16 +193,14 @@ function removeEventsByIds(eventIds) {
   const idSet = new Set(eventIds);
   const events = loadEvents().filter(e => !idSet.has(e.id));
   saveEvents(events);
-  const state = projectState(events);
-  materializeState(state);
+  rematerialize(events);
 }
 
 function reappendEvents(eventsToAdd) {
   const events = loadEvents();
   events.push(...eventsToAdd);
   saveEvents(events);
-  const state = projectState(events);
-  materializeState(state);
+  rematerialize(events);
 }
 
 // ============================================
@@ -255,8 +264,7 @@ function appendRemoteEvents(remoteEvents) {
   saveEvents(events);
 
   // Re-project and materialize
-  const state = projectState(events);
-  materializeState(state);
+  rematerialize(events);
 }
 
 // ============================================
@@ -307,11 +315,15 @@ function compactEvents() {
     seq: 0, // Marks as already synced
   }));
 
-  const compacted = syntheticEvents.concat(unsynced);
+  // Settings aren't items, so keep the synced events that determine them
+  const settingsEvents = latestSettingsEvents(events.filter(e => e.seq !== null));
+
+  const compacted = syntheticEvents.concat(settingsEvents, unsynced);
   saveEvents(compacted);
 
   console.log('[EventLog] Compacted', events.length, 'events to', compacted.length,
-    '(' + syntheticEvents.length, 'snapshots +', unsynced.length, 'unsynced)');
+    '(' + syntheticEvents.length, 'snapshots +', settingsEvents.length, 'settings +',
+    unsynced.length, 'unsynced)');
 }
 
 // ============================================
@@ -461,6 +473,7 @@ if (!migrated) {
     }
     materializeState(state);
   }
+  materializeSettings(initEvents);
 }
 
 // Migrate to parentId tree structure if needed

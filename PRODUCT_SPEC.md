@@ -12,6 +12,12 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Archived items appear in the "Faded" view tab
 - This creates gentle pressure to act on items while they're visible
 
+### Pause Fading
+- A stopgap for vacations: the "Pause fading" button (next to "Archive completed" in the Active view) stops the clock for every item until "Resume fading" is clicked
+- While paused, items don't fade, important items don't escalate, and nothing auto-archives. Paused time doesn't count toward an item's age, so after resuming each item picks up where it left off (an item added during the pause starts its clock at resume)
+- Snoozed items still return on schedule while paused; their clock starts at the later of their return time and the resume
+- The pause is account-wide and syncs across devices
+
 ### Importance
 - Items can be marked as "important" (urgent)
 - Important items never fade or auto-archive
@@ -61,7 +67,8 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 - Tab bar at top: Important | Active | Snoozed | Faded | Done (on narrow screens the sync status shows only its colored dot)
 - Todo list in the middle
 - New item input at bottom (Active view only)
-- "Archive completed" button (Active view only, when completed items exist)
+- "Archive completed" button (Active view only, enabled when completed items exist)
+- "Pause fading" / "Resume fading" toggle next to it (Active view only)
 
 ### Item Display
 - Checkbox on left
@@ -121,8 +128,9 @@ Note: Sections move with all their children when reordered.
 ### Local Storage
 - Primary storage in localStorage for offline-first experience
 - Key: `decay-todos` (array of todo objects)
+- Key: `decay-settings` (account settings projected from the event log, e.g. `fadePauses`)
 - Key: `decay-todos-view-mode` (string: 'important', 'active', 'snoozed', 'faded', or 'done')
-- Local data belongs to one account. Signing out pushes any unsynced edits (best effort, up to 5 seconds), then clears the account data (`decay-todos`, `decay-events`, `decay-event-cursor`, `decay-client-id`) and reloads. The owner's user id is kept in `decay-user-id`; if a different user signs in, the account data is cleared before sync starts. UI preferences (view mode) are kept
+- Local data belongs to one account. Signing out pushes any unsynced edits (best effort, up to 5 seconds), then clears the account data (`decay-todos`, `decay-settings`, `decay-events`, `decay-event-cursor`, `decay-client-id`) and reloads. The owner's user id is kept in `decay-user-id`; if a different user signs in, the account data is cleared before sync starts. UI preferences (view mode) are kept
 - Text auto-saves 300ms after typing stops (debounced)
 - Also saves on blur as fallback
 
@@ -133,6 +141,7 @@ Note: Sections move with all their children when reordered.
 - Conflicts resolved by Last-Write-Wins on a per-field basis
 - Fractional indexing for ordering (allows insertions without reindexing)
 - Realtime updates pushed to other connected devices
+- Account settings (currently just fade pauses) sync through the same event log, as field changes on a reserved settings item id (`lib/settings.ts`)
 - Sync status indicator: green "Synced" only while live updates are connected; grey "Reconnecting…" while the live connection is down (the app keeps catching up in the background and reconnects automatically); grey "Offline"; red "Sync error" on failures
 - If the server permanently rejects a change (e.g. text over the 32 KB limit), that change stays on this device but is set aside so later changes keep syncing. The indicator stays red with "N change(s) couldn't be saved to the server" until the next app load, which tries the set-aside changes again
 

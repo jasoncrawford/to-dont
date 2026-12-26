@@ -10,6 +10,8 @@ import { ContextMenu, MenuIcon } from './ContextMenu';
 import type { ContextMenuItem } from './ContextMenu';
 import { SnoozePicker } from './SnoozePicker';
 import { getSnoozeOptions, isSnoozed, getClockStart, formatSnoozeTime, formatSnoozeHint } from '../lib/snooze';
+import { getFadeClockStart } from '../lib/fade-pause';
+import { loadSettings } from '../store';
 import type { TodoActions } from '../hooks/useTodoActions';
 import type { TouchProps } from './TodoList';
 
@@ -66,7 +68,7 @@ export function TodoItemComponent({ todo, viewMode, now, actions, onKeyDown, onD
   }, []);
 
   const snoozed = isSnoozed(todo, now);
-  const clockStart = getClockStart(todo);
+  const clockStart = getFadeClockStart(getClockStart(todo), now, loadSettings().fadePauses);
 
   // Build className
   let className = 'todo-item';

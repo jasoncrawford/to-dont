@@ -5,6 +5,7 @@ import {
   MAX_EVENTS_PER_REQUEST,
   MAX_VALUE_BYTES,
 } from '../../lib/event-validation';
+import { SETTINGS_ITEM_ID } from '../../lib/settings';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ITEM = '22222222-2222-4222-8222-222222222222';
@@ -149,6 +150,30 @@ describe('validatePostBody', () => {
     expect(result.ok && Object.keys(result.events[0]).sort()).toEqual(
       ['clientId', 'field', 'id', 'itemId', 'timestamp', 'type', 'value'],
     );
+  });
+});
+
+describe('validatePostBody: settings events', () => {
+  const pauses = [{ start: 1700000000000, end: null }];
+
+  it('accepts a fadePauses change on the settings item', () => {
+    const result = validatePostBody({ events: [event({ itemId: SETTINGS_ITEM_ID, field: 'fadePauses', value: pauses })] });
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects a malformed fadePauses value', () => {
+    expectInvalid({ events: [event({ itemId: SETTINGS_ITEM_ID, field: 'fadePauses', value: [{ start: 'x' }] })] });
+    expectInvalid({ events: [event({ itemId: SETTINGS_ITEM_ID, field: 'fadePauses', value: null })] });
+  });
+
+  it('rejects a settings field on an ordinary item', () => {
+    expectInvalid({ events: [event({ field: 'fadePauses', value: pauses })] });
+  });
+
+  it('rejects item fields and item events on the settings item', () => {
+    expectInvalid({ events: [event({ itemId: SETTINGS_ITEM_ID, field: 'text', value: 'x' })] });
+    expectInvalid({ events: [event({ itemId: SETTINGS_ITEM_ID, type: 'item_created', field: null, value: {} })] });
+    expectInvalid({ events: [event({ itemId: SETTINGS_ITEM_ID, type: 'item_deleted', field: null, value: null })] });
   });
 });
 

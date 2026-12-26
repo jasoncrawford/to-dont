@@ -68,6 +68,11 @@ Each item tracks per-field timestamps for conflict resolution:
 - Fade/importance use `getClockStart(item)` = max(`createdAt`, `snoozedUntil`), so a returning item's clock restarts while `createdAt` is preserved. Unsnooze sets `snoozedUntil` to now
 - Code that walks the flat list for neighbors (Backspace merge, move up/down) must skip items hidden from Active (archived or snoozed)
 
+### Pause Fading
+- Account-wide `fadePauses` setting (list of `{start, end}`; `end: null` while paused), toggled by the button next to "Archive completed"
+- Settings live in the event log as field changes on the reserved `SETTINGS_ITEM_ID` (`lib/settings.ts`), so they sync, work offline and merge LWW like items. Materialized to `decay-settings`, read via `loadSettings()` in `src/store.ts`
+- Anything that measures an item's age for fading, escalation or auto-archive must use `getFadeClockStart(getClockStart(item), now, fadePauses)` (`src/lib/fade-pause.ts`), which excludes paused time
+
 ### Views
 - **Important**: Important items (with their section headers)
 - **Active**: Working items, user-defined order, drag-and-drop enabled
