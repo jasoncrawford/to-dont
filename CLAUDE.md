@@ -46,6 +46,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 - Tests cover both offline behavior and live sync scenarios
 - Sync tests need local Supabase (`npx supabase start`); a `sync-setup` preflight fails with a clear message if it or the `vercel dev` test API is down. See PRACTICES.md, "Sync Test Environment"
 - **Test server ports** come from `TEST_*_PORT` env vars, or free ports are picked, so parallel runs in separate checkouts don't collide. Tests use relative URLs or `testServerUrl()` (`tests/test-ports.ts`), never hardcoded ports. The sync projects take a machine-wide lock because all checkouts share local Supabase. See PRACTICES.md, "Test Server Ports"
+- **Load-tolerant tests**: no fixed sleeps before assertions (poll with `expect`/`expect.poll`); app timers are tested with `page.clock`. `TEST_WORKERS` caps local Playwright workers when several runs share a machine. See PRACTICES.md, "Tests on a Loaded Machine"
 - **All tests must pass with zero skipped.** If any test is failing or skipped, investigate and fix it — don't leave broken or disabled tests behind. Run `npm test` to verify before finishing work.
 
 ## Key Concepts

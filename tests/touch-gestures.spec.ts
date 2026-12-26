@@ -40,6 +40,14 @@ async function swipeLeft(page: import('@playwright/test').Page, element: import(
   await page.waitForTimeout(300);
 }
 
+/**
+ * Helper: assert a swipe tray is open (content translated left). Polls rather
+ * than reading once, since a loaded machine can lag the snap (issue #218).
+ */
+async function expectTrayOpen(content: import('@playwright/test').Locator) {
+  await expect.poll(() => content.evaluate(el => el.style.transform)).toMatch(/translateX\(-/);
+}
+
 /** Helper: perform a long press via CDP */
 async function longPress(page: import('@playwright/test').Page, x: number, y: number, holdMs = 500): Promise<CDPSession> {
   const client = await page.context().newCDPSession(page);
@@ -70,9 +78,7 @@ test.describe('Touch Gestures', () => {
       await swipeLeft(page, todoContent);
 
       // After swipe, content should be translated left
-      const afterTransform = await todoContent.evaluate(el => el.style.transform);
-      expect(afterTransform).toContain('translateX');
-      expect(afterTransform).toContain('-');
+      await expectTrayOpen(todoContent);
     });
 
     test('swipe action buttons perform actions (delete)', async ({ page }) => {
@@ -114,8 +120,7 @@ test.describe('Touch Gestures', () => {
       await swipeLeft(page, firstContent);
 
       // First should be swiped
-      const firstTransform = await firstContent.evaluate(el => el.style.transform);
-      expect(firstTransform).toContain('translateX');
+      await expectTrayOpen(firstContent);
 
       // Swipe second item
       await swipeLeft(page, secondContent);
@@ -124,8 +129,7 @@ test.describe('Touch Gestures', () => {
       await expect(firstContent).toHaveJSProperty('style.transform', '');
 
       // Second should be swiped
-      const secondTransform = await secondContent.evaluate(el => el.style.transform);
-      expect(secondTransform).toContain('translateX');
+      await expectTrayOpen(secondContent);
     });
 
     test('vertical scroll does not trigger swipe', async ({ page }) => {
@@ -253,11 +257,8 @@ test.describe('Touch Gestures', () => {
         await client.detach();
       }
 
-      await page.waitForTimeout(100);
-
       // Verify reorder
-      const texts = await getTodoTexts(page);
-      expect(texts).toEqual(['Second', 'Third', 'First']);
+      await expect.poll(() => getTodoTexts(page)).toEqual(['Second', 'Third', 'First']);
     });
 
     test('long press cancels if finger moves', async ({ page }) => {
@@ -351,8 +352,7 @@ test.describe('Touch Gestures', () => {
       await swipeLeft(page, todoContent);
 
       // Verify tray is open
-      const transformBefore = await todoContent.evaluate(el => el.style.transform);
-      expect(transformBefore).toContain('translateX');
+      await expectTrayOpen(todoContent);
 
       // Tap on the outer todo-item div using CDP (tap triggers click)
       const todoItem = page.locator('.todo-item').first();
@@ -395,8 +395,7 @@ test.describe('Touch Gestures', () => {
       await swipeLeft(page, firstContent);
 
       // Verify tray is open
-      const transformBefore = await firstContent.evaluate(el => el.style.transform);
-      expect(transformBefore).toContain('translateX');
+      await expectTrayOpen(firstContent);
 
       // Long press on second item to start drag
       const secondItem = page.locator('.todo-item').nth(1);
@@ -444,9 +443,7 @@ test.describe('Touch Gestures', () => {
       }
 
       // After drop, user-select should be restored
-      await page.waitForTimeout(100);
-      const userSelectAfter = await page.evaluate(() => document.body.style.userSelect);
-      expect(userSelectAfter).toBe('');
+      await expect.poll(() => page.evaluate(() => document.body.style.userSelect)).toBe('');
     });
   });
 
@@ -506,11 +503,8 @@ test.describe('Touch Gestures', () => {
 
       // Tap away to blur
       await page.locator('body').tap({ position: { x: 10, y: 10 } });
-      await page.waitForTimeout(100);
-
       // Text should be saved
-      const savedText = await page.locator('.todo-item .text').first().textContent();
-      expect(savedText).toBe('Updated text');
+      await expect(page.locator('.todo-item .text').first()).toHaveText('Updated text');
     });
   });
 });

@@ -121,6 +121,15 @@ export async function getStoredTodos(page: Page) {
   });
 }
 
+/**
+ * Stored text of the item at `index`, for `expect.poll`. Text is saved on a
+ * debounce, so poll for it rather than sleeping and reading once; a fixed sleep
+ * is too short on a loaded machine (issue #218).
+ */
+export async function getStoredText(page: Page, index = 0): Promise<string | undefined> {
+  return (await getStoredTodos(page))[index]?.text;
+}
+
 export async function setVirtualTime(page: Page, daysOffset: number) {
   // First reset to day 0, then advance to desired day
   await page.locator('#resetTime').click();
