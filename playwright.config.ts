@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { assignTestPorts } from './tests/test-ports';
+import { assignSyncRunId } from './tests/sync-test-users';
 
 // Load .env.test so test files can access env vars (e.g. SUPABASE_SCHEMA).
 // .env.test wins over inherited env vars, matching `env-cmd -f .env.test` in
@@ -23,6 +24,11 @@ for (const line of readFileSync('.env.test', 'utf-8').split('\n')) {
 if (!process.env.SYNC_BEARER_TOKEN) {
   process.env.SYNC_BEARER_TOKEN = randomBytes(32).toString('hex');
 }
+
+// The sync suites create users named after this run's id, so concurrent runs
+// sharing local Supabase use separate data (issue #217). Generated once, like
+// the token above, so workers agree.
+assignSyncRunId();
 
 // vercel dev's output is teed to this file so the cause of API errors is
 // visible: the sync preflight quotes its tail on failure, and CI uploads it as
@@ -75,10 +81,9 @@ export default defineConfig({
       testMatch: /security-headers\.spec/,
     },
     {
-      // Waits for any other run's sync suites to finish (they share local
-      // Supabase; tests/run-lock.ts), then checks local Supabase and the vercel
-      // dev API, so a broken environment is one clear failure
-      // (tests/sync-preflight.ts). The teardown releases the lock.
+      // Checks local Supabase and the vercel dev API, so a broken environment
+      // is one clear failure (tests/sync-preflight.ts). The teardown deletes
+      // this run's test users (tests/sync-test-users.ts).
       name: 'sync-setup',
       testMatch: /sync-services\.setup\.ts/,
       teardown: 'sync-teardown',
