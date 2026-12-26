@@ -1,19 +1,21 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'crypto';
 import { testServerUrl } from './test-ports';
+import { ensureRunUser, RunUser } from './sync-test-users';
 
 /**
  * Events API tests - verifies the event sourcing endpoints.
  * Uses the sync-e2e-api project (Playwright starts vercel dev for the API).
+ * Requests are made as this run's own test users (tests/sync-test-users.ts),
+ * so concurrent runs sharing local Supabase don't see each other's events.
  *
  * Run with: npx playwright test --project=sync-e2e tests/events-api-sync-e2e.spec.ts
  */
 
 const API_URL = testServerUrl('api');
 const BEARER_TOKEN = process.env.SYNC_BEARER_TOKEN || '';
-const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54421';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+
+let user: RunUser;
 
 function uuid() {
   return randomUUID();
@@ -23,7 +25,7 @@ async function apiPost(endpoint: string, body: Record<string, unknown>) {
   const response = await fetch(`${API_URL}${endpoint}`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${BEARER_TOKEN}`,
+      'Authorization': `Bearer ${user.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
@@ -38,7 +40,7 @@ async function apiPost(endpoint: string, body: Record<string, unknown>) {
 async function apiGet(endpoint: string) {
   const response = await fetch(`${API_URL}${endpoint}`, {
     headers: {
-      'Authorization': `Bearer ${BEARER_TOKEN}`,
+      'Authorization': `Bearer ${user.token}`,
     },
   });
   if (!response.ok) {
@@ -48,7 +50,7 @@ async function apiGet(endpoint: string) {
   return response.json();
 }
 
-async function rawPost(body: unknown, token = BEARER_TOKEN) {
+async function rawPost(body: unknown, token = user.token) {
   return fetch(`${API_URL}/api/events`, {
     method: 'POST',
     headers: {
@@ -72,44 +74,15 @@ function validEvent(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Create (or reuse) a user via the Supabase Admin API and return a JWT for it. */
-async function getUserToken(email: string, password: string): Promise<string> {
-  const createRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
-      'apikey': SUPABASE_SERVICE_KEY,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
-  // 422 = user already exists from an earlier run
-  if (!createRes.ok && createRes.status !== 422) {
-    throw new Error(`Failed to create user: ${createRes.status} ${await createRes.text()}`);
-  }
-  const tokenRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: { 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (!tokenRes.ok) {
-    throw new Error(`Failed to sign in: ${tokenRes.status} ${await tokenRes.text()}`);
-  }
-  return (await tokenRes.json()).access_token;
-}
-
-async function clearEvents() {
-  await fetch(`${API_URL}/api/events`, {
-    method: 'DELETE',
-    headers: { 'Authorization': `Bearer ${BEARER_TOKEN}` },
-  });
-}
-
 test.describe('Events API', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(60000);
 
   const testClientId = 'test-client-' + Date.now();
+
+  test.beforeAll(async () => {
+    user = await ensureRunUser('api-a');
+  });
 
   test('POST /api/events stores events with seq assigned', async () => {
     const eventId = uuid();
@@ -215,8 +188,6 @@ test.describe('Events API', () => {
   test('GET /api/events?since=N returns only newer events', async () => {
     // Insert two events in a single batch. The first has a lower seq than
     // the second. We immediately query ?since=firstSeq and check the filter.
-    // To handle concurrent clearDatabase() from sync-e2e tests, we insert
-    // and query in a tight loop with retries.
     const baselineId = uuid();
     const newEventId = uuid();
     const baselineItemId = uuid();
@@ -298,7 +269,7 @@ test.describe('Events API', () => {
       { events: [validEvent()], userId: 'not-a-uuid' },
     ];
     for (const body of bad) {
-      const response = await rawPost(body);
+      const response = await rawPost(body, BEARER_TOKEN);
       expect(response.status, `body: ${JSON.stringify(body).slice(0, 100)}`).toBe(400);
     }
   });
@@ -317,8 +288,8 @@ test.describe('Events API', () => {
   });
 
   test("a user cannot retrieve another user's event by submitting its id", async () => {
-    const tokenA = await getUserToken('api-test-a@to-dont.local', 'api-test-password-a-12345');
-    const tokenB = await getUserToken('api-test-b@to-dont.local', 'api-test-password-b-12345');
+    const tokenA = user.token;
+    const tokenB = (await ensureRunUser('api-b')).token;
 
     const eventA = validEvent({ value: { text: 'secret of A', position: 'n' } });
     const resA = await rawPost({ events: [eventA] }, tokenA);
@@ -331,5 +302,23 @@ test.describe('Events API', () => {
     const bodyB = await resB.json();
     expect(bodyB.events).toHaveLength(0);
     expect(JSON.stringify(bodyB)).not.toContain('secret of A');
+  });
+
+  test('GET /api/events returns only the caller\'s events', async () => {
+    const other = await ensureRunUser('api-b');
+    const theirs = validEvent({ value: { text: 'not mine', position: 'n' } });
+    expect((await rawPost({ events: [theirs] }, other.token)).status).toBe(200);
+    const result = await apiGet('/api/events?since=0&limit=1000');
+    expect(result.events.some((e: any) => e.id === theirs.id)).toBe(false);
+  });
+
+  test('DELETE /api/events is not supported, even with the admin token (#217)', async () => {
+    // Clearing every user's events would wipe concurrent test runs' data;
+    // tests clear only their own users' events (tests/sync-test-users.ts).
+    const response = await fetch(`${API_URL}/api/events`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${BEARER_TOKEN}` },
+    });
+    expect(response.status).toBe(405);
   });
 });

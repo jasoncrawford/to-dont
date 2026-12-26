@@ -93,7 +93,7 @@ npx supabase db push
 
 Playwright starts `vercel dev` itself. A `sync-setup` project (`tests/sync-services.setup.ts`) runs first and checks that Supabase is reachable and that `GET /api/state` on the test API succeeds, retrying for up to 30s. If not, it fails once with the cause (e.g. "Local Supabase is not running") and the sync projects don't run, instead of every sync test failing on its own.
 
-All checkouts on a machine share the one local Supabase, and the sync tests clear every user's events (`DELETE /api/events`), so only one test run may be in the sync projects at a time. `sync-setup` first takes a lock file, `to-dont-sync-e2e.lock` in the OS temp dir, waiting up to 20 minutes if another run holds it ("Waiting for another test run (process N) to finish the sync suites"). The `sync-teardown` project releases it when the sync projects finish. The lock records the Playwright runner's pid and is reclaimed if that process has exited, so a killed run doesn't leave it stuck (`tests/run-lock.ts`). Runs on code from before the lock existed don't take it, so they can still collide with yours.
+All checkouts on a machine share the one local Supabase (and its `test` schema), so concurrent runs keep their data apart by user (#217). Each run gets an id (`SYNC_TEST_RUN_ID`, generated in `playwright.config.ts`) and the sync tests sign in as users named after it (`sync-run-<id>-<role>@to-dont.local`, created by `ensureRunUser` in `tests/sync-test-users.ts`). They read the API with those users' tokens and clear only those users' events (`clearUserEvents`, via Supabase REST with the service key), so several runs can be in the sync projects at once. Use `ensureRunUser` for any new sync test user; tests that check cross-user isolation take a second role (e.g. `'b'`). Don't add anything that reads or clears every user's data: the API has no bulk delete, and the admin bearer token sees all runs' events. The `sync-teardown` project deletes the run's users and their events, plus any `sync-run-*` users more than 6 hours old, which a killed run left behind.
 
 #### If `npx supabase start` fails on an existing local database
 
@@ -169,7 +169,7 @@ Security headers (Content-Security-Policy, `X-Content-Type-Options`, `X-Frame-Op
 
 Environment variables are read from `.env` (tracked) and `.env.local` (gitignored overrides). Sync config is injected at build time via Vite `define` and read by `compat.ts`.
 
-`SYNC_BEARER_TOKEN` is an admin token that bypasses per-user scoping (reads all users' events, writes as any user, `DELETE /api/events`). It exists for the e2e tests and is deliberately not committed: `playwright.config.ts` generates a random one per run. `lib/auth.ts` refuses it when `VERCEL_ENV=production` and ignores it unless it is at least 32 characters. To call the API by hand in dev, export a token of your own (e.g. `SYNC_BEARER_TOKEN=$(openssl rand -hex 32) npm run dev:api`); the e2e tests use an exported token instead of generating one.
+`SYNC_BEARER_TOKEN` is an admin token that bypasses per-user scoping (reads all users' events, writes as any user). It exists for the e2e tests and is deliberately not committed: `playwright.config.ts` generates a random one per run. `lib/auth.ts` refuses it when `VERCEL_ENV=production` and ignores it unless it is at least 32 characters. To call the API by hand in dev, export a token of your own (e.g. `SYNC_BEARER_TOKEN=$(openssl rand -hex 32) npm run dev:api`); the e2e tests use an exported token instead of generating one.
 
 ## Sync Architecture
 
