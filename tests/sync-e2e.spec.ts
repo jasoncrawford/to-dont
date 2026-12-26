@@ -1,6 +1,7 @@
 import { test, expect, chromium, Browser, Page } from '@playwright/test';
 import { CMD, clickMenuItem } from './helpers';
 import { testServerUrl } from './test-ports';
+import { clearUserEvents, ensureRunUser, fetchAsUser, RunUser } from './sync-test-users';
 
 /**
  * End-to-end sync test - verifies data syncs to database.
@@ -14,14 +15,13 @@ import { testServerUrl } from './test-ports';
 
 const APP_URL = testServerUrl('syncUi');
 const API_URL = testServerUrl('api');
-const BEARER_TOKEN = process.env.SYNC_BEARER_TOKEN || '';
 const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54421';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
 
-// Test user credentials
-const TEST_EMAIL = 'test@to-dont.local';
-const TEST_PASSWORD = 'test-password-12345';
-let testUserId: string | null = null;
+// This run's own test user (tests/sync-test-users.ts): concurrent runs share
+// local Supabase, so each run only reads and clears its own users' events.
+// Set in each describe's beforeAll.
+let user: RunUser;
 
 /**
  * Wait for specific console messages to appear on a page.
@@ -49,24 +49,17 @@ function waitForConsoleMessages(page: Page, messages: string[], timeout: number)
   });
 }
 
-// Helper to call API directly (bearer token auth — admin/tests)
+// Helpers to call the API directly, as the test user
 async function apiGet(endpoint: string) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    headers: {
-      'Authorization': `Bearer ${BEARER_TOKEN}`,
-    },
-  });
+  const response = await fetchAsUser(user, `${API_URL}${endpoint}`);
   if (!response.ok) throw new Error(`API ${endpoint} failed: ${response.status}`);
   return response.json();
 }
 
 async function apiPost(endpoint: string, body: Record<string, unknown>) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetchAsUser(user, `${API_URL}${endpoint}`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${BEARER_TOKEN}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`API POST ${endpoint} failed: ${response.status}`);
@@ -95,64 +88,16 @@ async function waitForDbCondition(
   );
 }
 
-async function clearDatabase() {
-  // Clear events table (source of truth for event-based sync)
-  await fetch(`${API_URL}/api/events`, {
-    method: 'DELETE',
-    headers: { 'Authorization': `Bearer ${BEARER_TOKEN}` },
-  });
+async function clearDatabase(...users: RunUser[]) {
+  for (const u of users) await clearUserEvents(u.id);
   const remaining = await apiGet('/api/state');
   console.log(`Database cleared (${remaining.length} items in event projection)`);
 }
 
 /**
- * Create a test user via Supabase Admin API (idempotent — reuses if exists).
- */
-async function ensureTestUser(email = TEST_EMAIL, password = TEST_PASSWORD): Promise<string> {
-  // Try to find existing user first
-  const listRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    headers: {
-      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
-      'apikey': SUPABASE_SERVICE_KEY,
-    },
-  });
-  if (listRes.ok) {
-    const data = await listRes.json();
-    const users = data.users || data;
-    const existing = users.find((u: any) => u.email === email);
-    if (existing) {
-      console.log('Test user already exists:', existing.id);
-      return existing.id;
-    }
-  }
-
-  // Create new user
-  const createRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
-      'apikey': SUPABASE_SERVICE_KEY,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      email,
-      password,
-      email_confirm: true,
-    }),
-  });
-  if (!createRes.ok) {
-    const err = await createRes.text();
-    throw new Error(`Failed to create test user: ${createRes.status} ${err}`);
-  }
-  const user = await createRes.json();
-  console.log('Created test user:', user.id);
-  return user.id;
-}
-
-/**
  * Sign in the test user on a page via the Supabase client exposed on window.
  */
-async function signInOnPage(page: Page, email = TEST_EMAIL, password = TEST_PASSWORD): Promise<void> {
+async function signInOnPage(page: Page, email = user.email, password = user.password): Promise<void> {
   await page.evaluate(async ({ email, password }) => {
     const client = (window as any).getSupabaseClient();
     if (!client) throw new Error('No Supabase client on window');
@@ -171,8 +116,7 @@ test.describe('E2E Sync Diagnostic', () => {
 
   test.beforeAll(async () => {
     browser = await chromium.launch();
-    // Ensure test user exists
-    testUserId = await ensureTestUser();
+    user = await ensureRunUser('a');
   });
 
   test.afterAll(async () => {
@@ -181,7 +125,7 @@ test.describe('E2E Sync Diagnostic', () => {
 
   test.beforeEach(async () => {
     // Clear database first
-    await clearDatabase();
+    await clearDatabase(user);
 
     // Create fresh page
     page = await browser.newPage();
@@ -1432,9 +1376,7 @@ test.describe('E2E Sync Diagnostic', () => {
     const serverText = `Server Wins ${Date.now()}`;
     const farFutureTimestamp = Date.now() + 86400000; // +24 hours (as epoch ms)
     const { randomUUID } = await import('crypto');
-    // Include userId so the event passes the user_id filter
     await apiPost('/api/events', {
-      userId: testUserId,
       events: [{
         id: randomUUID(),
         itemId: eventItemId,
@@ -1647,10 +1589,9 @@ test.describe('Account switching', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(90000);
 
-  const OTHER_EMAIL = 'test-b@to-dont.local';
-  const OTHER_PASSWORD = 'test-password-b-12345';
   let userA: string;
   let userB: string;
+  let other: RunUser;
   let browser: Browser;
   let page: Page;
 
@@ -1691,8 +1632,10 @@ test.describe('Account switching', () => {
 
   test.beforeAll(async () => {
     browser = await chromium.launch();
-    userA = await ensureTestUser();
-    userB = await ensureTestUser(OTHER_EMAIL, OTHER_PASSWORD);
+    user = await ensureRunUser('a');
+    other = await ensureRunUser('b');
+    userA = user.id;
+    userB = other.id;
   });
 
   test.afterAll(async () => {
@@ -1700,7 +1643,7 @@ test.describe('Account switching', () => {
   });
 
   test.beforeEach(async () => {
-    await clearDatabase();
+    await clearDatabase(user, other);
     page = await browser.newPage();
     await page.goto(APP_URL);
     await page.evaluate(() => {
@@ -1716,7 +1659,7 @@ test.describe('Account switching', () => {
   });
 
   test('sign-out syncs pending edits, then clears local data', async () => {
-    await signInAndWaitForSync(TEST_EMAIL, TEST_PASSWORD);
+    await signInAndWaitForSync(user.email, user.password);
     const clientIdBefore = await page.evaluate(() => localStorage.getItem('decay-client-id'));
 
     // Sign out immediately, before the debounced sync would have pushed
@@ -1735,7 +1678,7 @@ test.describe('Account switching', () => {
     expect(clientIdAfter).not.toBe(clientIdBefore);
 
     // B signs in and sees none of A's items, and pushes none of A's events
-    await signInAndWaitForSync(OTHER_EMAIL, OTHER_PASSWORD);
+    await signInAndWaitForSync(other.email, other.password);
     await page.evaluate(() => window.ToDoSync?.refresh());
     await expect(page.locator('.todo-item .text', { hasText: text })).toHaveCount(0);
     expect(await eventsForUser(userB)).toEqual([]);
@@ -1760,7 +1703,7 @@ test.describe('Account switching', () => {
 
     // Signing in as B triggers a reload; wait for the post-reload sync enable
     const loaded = page.waitForEvent('load');
-    await signInOnPage(page, OTHER_EMAIL, OTHER_PASSWORD).catch(() => {});
+    await signInOnPage(page, other.email, other.password).catch(() => {});
     await loaded;
     await page.waitForFunction(() => window.ToDoSync?.isEnabled(), null, { timeout: 30000 });
     await page.evaluate(() => window.ToDoSync?.refresh());
@@ -1774,7 +1717,7 @@ test.describe('Account switching', () => {
 });
 
 // Invite-only auth (issue #185): self-service signup is disabled; accounts are
-// created by an admin (as ensureTestUser does above).
+// created by an admin (as ensureRunUser does for the tests).
 test.describe('Invite-only auth', () => {
   test('login screen offers sign in but no sign up', async ({ page }) => {
     await page.goto(APP_URL);

@@ -15,13 +15,6 @@ export default withLogging(async function handler(req: VercelRequest, res: Verce
     return handlePost(req, res, auth.userId);
   } else if (req.method === 'GET') {
     return handleGet(req, res, auth.userId);
-  } else if (req.method === 'DELETE') {
-    // DELETE is admin-only (bearer token)
-    if (auth.userId !== null) {
-      // JWT user, not bearer token — deny
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    return handleDelete(req, res);
   } else {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -82,21 +75,6 @@ async function handlePost(req: VercelRequest, res: VercelResponse, userId: strin
 
   const result = (inserted || []).map((e: DbEvent) => fromDbEvent(e));
   return res.status(200).json({ events: result });
-}
-
-async function handleDelete(req: VercelRequest, res: VercelResponse) {
-  const supabase = getSupabase();
-  const { error } = await supabase
-    .from('events')
-    .delete()
-    .neq('id', '00000000-0000-0000-0000-000000000000');
-
-  if (error) {
-    console.error('Error deleting events:', error);
-    return res.status(500).json({ error: 'Failed to delete events' });
-  }
-
-  return res.status(204).end();
 }
 
 async function handleGet(req: VercelRequest, res: VercelResponse, userId: string | null) {
