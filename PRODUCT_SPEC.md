@@ -143,7 +143,7 @@ Note: Sections move with all their children when reordered.
 - Fractional indexing for ordering (allows insertions without reindexing)
 - Realtime updates pushed to other connected devices
 - Account settings (currently just fade pauses) sync through the same event log, as field changes on a reserved settings item id (`lib/settings.ts`)
-- Sync status indicator: green "Synced" only while live updates are connected; grey "Reconnecting…" while the live connection is down (the app keeps catching up in the background and reconnects automatically); grey "Offline"; red "Sync error" on failures
+- Sync status indicator: green "Synced" only while live updates are connected; grey "Reconnecting…" while the live connection is down (the app keeps catching up in the background and reconnects automatically); grey "Offline"; red "Sync error" on failures; blue "Reload to update" when the server no longer accepts changes from this version of the app (clicking it reloads; changes stay on the device and sync after the reload)
 - If the server permanently rejects a change (e.g. text over the 32 KB limit), that change stays on this device but is set aside so later changes keep syncing. The indicator stays red with "N change(s) couldn't be saved to the server" until the next app load, which tries the set-aside changes again
 
 ## Test Mode

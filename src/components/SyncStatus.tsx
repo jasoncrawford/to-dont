@@ -10,6 +10,7 @@ const DOT_COLORS: Record<SyncState, string> = {
   error: '#f44336',
   reconnecting: '#9e9e9e',
   offline: '#9e9e9e',
+  outdated: '#2196f3',
 };
 
 const LABELS: Record<SyncState, string> = {
@@ -18,6 +19,7 @@ const LABELS: Record<SyncState, string> = {
   error: 'Sync error',
   reconnecting: 'Reconnecting\u2026',
   offline: 'Offline',
+  outdated: 'Reload to update',
 };
 
 export function SyncStatus() {
@@ -76,7 +78,9 @@ export function SyncStatus() {
   const label = LABELS[displayState];
 
   let detail: string | null = null;
-  if (displayState === 'error') {
+  if (displayState === 'outdated') {
+    detail = 'A newer version is available. Your changes sync after you reload.';
+  } else if (displayState === 'error') {
     if (status.retryCount != null && status.retryCount > 0) {
       detail = status.retryCount >= (status.maxRetries || 5)
         ? 'Retries exhausted'
@@ -90,8 +94,13 @@ export function SyncStatus() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleClick = useCallback(() => {
+    // The server won't take this code's changes; reloading fixes it (#228)
+    if (displayState === 'outdated') {
+      window.location.reload();
+      return;
+    }
     if (detail) setTooltipVisible(v => !v);
-  }, [detail]);
+  }, [detail, displayState]);
 
   // Close tooltip when clicking outside
   useEffect(() => {
@@ -111,7 +120,7 @@ export function SyncStatus() {
   }, [displayState]);
 
   return (
-    <div ref={containerRef} className="sync-status" title={label} onClick={handleClick}>
+    <div ref={containerRef} className={`sync-status${displayState === 'outdated' ? ' outdated' : ''}`} title={label} onClick={handleClick}>
       <span className="sync-dot" style={{ backgroundColor: dotColor }} />
       <span className={`sync-label${labelFaded ? ' faded' : ''}`}>{label}</span>
       {detail && <span className={`sync-tooltip${tooltipVisible ? ' visible' : ''}`}>{detail}</span>}

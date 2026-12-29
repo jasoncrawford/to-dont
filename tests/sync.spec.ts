@@ -861,6 +861,70 @@ test.describe('Sync Layer', () => {
     expect(result).toEqual({ retryCount: 1, unpushed: 1, rejected: 0 });
   });
 
+  test('a 426 from an out-of-date client shows "reload to update" without retrying (#228)', async ({ page }) => {
+    await setupPage(page);
+
+    const result = await page.evaluate(async () => {
+      const w = window as any;
+      w.SYNC_SUPABASE_URL = 'http://test';
+      w.SYNC_SUPABASE_ANON_KEY = 'test';
+      w.SYNC_API_URL = 'http://test';
+      let outdated = true;
+      let posts = 0;
+      let seq = 0;
+      window.fetch = function(input: RequestInfo | URL, init?: RequestInit) {
+        if (init?.method === 'POST' && String(input).includes('/api/events')) {
+          posts++;
+          if (outdated) {
+            return Promise.resolve(new Response(JSON.stringify({ error: 'Client out of date' }), {
+              status: 426, headers: { 'Content-Type': 'application/json' },
+            }));
+          }
+          const { events } = JSON.parse(String(init.body));
+          const echoed = events.map((e: { id: string }) => ({ ...e, seq: ++seq }));
+          return Promise.resolve(new Response(JSON.stringify({ events: echoed }), {
+            status: 200, headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ events: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        }));
+      } as typeof fetch;
+
+      window.EventLog.emitFieldChanged(crypto.randomUUID(), 'text', 'x');
+      const t = window.ToDoSync._test!;
+      t.setAccessTokenOverride('test-token');
+      t.setSyncEnabled(true);
+      t.setRealtimeConnected(true);
+      await t.triggerEventSync();
+      const afterRefused = {
+        retryCount: t.retryCount(),
+        hasRetryTimer: t.retryTimer() !== null,
+        unpushed: (window.EventLog as any).getUnpushedEvents().length,
+        rejected: (window.EventLog as any).getRejectedEvents().length,
+        status: (window.ToDoSync as any).getStatus(),
+      };
+
+      // If the server accepts pushes again (e.g. the gate was rolled back),
+      // the next sync clears the state
+      outdated = false;
+      await t.triggerEventSync();
+      return {
+        afterRefused,
+        posts,
+        unpushed: (window.EventLog as any).getUnpushedEvents().length,
+        status: (window.ToDoSync as any).getStatus(),
+      };
+    });
+
+    expect(result.afterRefused).toEqual({
+      retryCount: 0, hasRetryTimer: false, unpushed: 1, rejected: 0, status: { state: 'outdated' },
+    });
+    expect(result.posts).toBe(2);
+    expect(result.unpushed).toBe(0);
+    expect(result.status).toEqual({ state: 'synced' });
+  });
+
   test('quarantined events are retried after the app reloads (#207)', async ({ page }) => {
     await setupPage(page);
 

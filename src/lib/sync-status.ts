@@ -1,6 +1,6 @@
 // Pure sync status computation — no browser dependencies, easily unit testable.
 
-export type SyncState = 'synced' | 'syncing' | 'error' | 'reconnecting' | 'offline';
+export type SyncState = 'synced' | 'syncing' | 'error' | 'reconnecting' | 'offline' | 'outdated';
 
 export interface SyncStatus {
   state: SyncState;
@@ -23,11 +23,15 @@ export interface SyncStatusInput {
   maxRetryMs: number;
   // Local events the server permanently rejected (quarantined, not pushed)
   rejectedCount: number;
+  // The server refused our pushes as coming from out-of-date code (426).
+  // Retrying can't help; reloading into current code does (#228)
+  clientOutdated: boolean;
 }
 
 export function computeSyncStatus(input: SyncStatusInput): SyncStatus {
   if (!input.isConfigured) return { state: 'error', message: 'Sync not configured' };
   if (!input.isOnline) return { state: 'offline' };
+  if (input.clientOutdated) return { state: 'outdated' };
   if (input.retryCount > 0 && !input.isSyncing) {
     const delay = Math.min(input.baseRetryMs * Math.pow(2, input.retryCount - 1), input.maxRetryMs);
     return { state: 'error', retryCount: input.retryCount, maxRetries: input.maxRetries, nextRetryMs: delay };
