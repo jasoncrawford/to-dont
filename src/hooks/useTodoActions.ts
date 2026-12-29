@@ -673,7 +673,12 @@ export function useTodoActions(pendingFocusRef: React.RefObject<PendingFocus | n
     );
   }, [pendingFocusRef]);
 
+  // Auto-fade: the one destructive thing done without user action, and it
+  // syncs everywhere, so only on state that has caught up with the server
+  // (#226). Offline, items still render faded; archiving waits until synced.
+  // Rule changes here must bump MIN_CLIENT_VERSION (lib/client-version.ts).
   const archiveOldItems = useCallback(() => {
+    if (!window.ToDoSync.isCaughtUp()) return;
     const todos = loadTodos();
     const now = window.getVirtualNow();
     const { fadePauses } = loadSettings();

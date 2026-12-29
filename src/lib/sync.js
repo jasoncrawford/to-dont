@@ -3,6 +3,7 @@
 
 import { getSupabaseClient, getAccessToken } from './supabase-client.ts';
 import { computeSyncStatus } from './sync-status.ts';
+import { CLIENT_VERSION, CLIENT_VERSION_HEADER } from '../../lib/client-version.ts';
 
 // Configuration - reads from window.SYNC_* variables set by compat.ts
 function getConfig() {
@@ -63,6 +64,26 @@ let pendingRemoteEvents = [];
 
 // Test override for access token (set via _test.setAccessTokenOverride)
 let _testAccessToken = null;
+
+// Whether local state has caught up with the server, for auto-fading (#226).
+// staleGeneration is bumped whenever this device may have missed remote
+// events (page hidden, offline, realtime down, sync off); a pull that
+// succeeds records the generation it started in.
+let staleGeneration = 0;
+let caughtUpGeneration = -1;
+
+function markStale() {
+  staleGeneration++;
+}
+
+// True if this device may act on its local state as current, i.e. auto-fade
+// items. A syncing device must have completed a pull since it last may have
+// missed events, and have no remote events waiting to be applied. A device
+// that doesn't sync (not configured, or test mode with sync off) always may.
+function isCaughtUp() {
+  if (!syncEnabled) return isTestMode || !isSyncConfigured();
+  return caughtUpGeneration === staleGeneration && pendingRemoteEvents.length === 0;
+}
 
 // Status notification callback
 let _statusCallback = null;
@@ -193,6 +214,7 @@ async function pushBatch(batch) {
     try {
       result = await apiRequest('/api/events', {
         method: 'POST',
+        headers: { [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION) },
         body: JSON.stringify({ events: payload }),
       });
     } catch (err) {
@@ -293,9 +315,18 @@ async function syncCycle() {
 
   isSyncing = true;
   notifyStatus();
+  const generation = staleGeneration;
   try {
     await pushEvents();
     await pullEvents();
+
+    // Now caught up: re-render so the archive pass (run after each render)
+    // can auto-fade with current state
+    const wasCaughtUp = isCaughtUp();
+    caughtUpGeneration = generation;
+    if (!wasCaughtUp && isCaughtUp() && typeof window.render === 'function' && !isUserEditing()) {
+      window.render();
+    }
 
     retryCount = 0;
     clearRetryTimer();
@@ -426,6 +457,7 @@ function handleChannelStatus(status) {
     // we missed while the channel was down.
     if (!wasConnected) queueServerSync();
   } else {
+    markStale();
     startRealtimeRecovery();
   }
 
@@ -551,6 +583,7 @@ async function enableSync() {
 
 function disableSync() {
   syncEnabled = false;
+  markStale();
   realtimeConnected = false;
   stopRealtimeRecovery();
   clearRetryTimer();
@@ -582,7 +615,11 @@ function handleOnline() {
 // Catch up when the user returns to the tab. Background tabs and sleeping
 // laptops can miss realtime events without any error being surfaced.
 function handleVisibilityChange() {
-  if (!syncEnabled || document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') {
+    markStale();
+    return;
+  }
+  if (!syncEnabled) return;
   console.log('[Sync] Tab visible - re-syncing');
   queueServerSync();
   if (!realtimeConnected) resubscribeToRealtime();
@@ -597,7 +634,7 @@ function init() {
 
   setupBlurHandler();
   window.addEventListener('online', () => { handleOnline(); notifyStatus(); });
-  window.addEventListener('offline', notifyStatus);
+  window.addEventListener('offline', () => { markStale(); notifyStatus(); });
   document.addEventListener('visibilitychange', handleVisibilityChange);
 
   // Don't auto-enable here — initAuthListener() in store.ts handles
@@ -609,6 +646,7 @@ const ToDoSync = {
   enable: enableSync,
   disable: disableSync,
   isEnabled: () => syncEnabled,
+  isCaughtUp: isCaughtUp,
   isConfigured: isSyncConfigured,
   refresh: function() {
     return syncCycle();
