@@ -4,6 +4,7 @@ import { getSupabase } from '../../lib/supabase';
 import { DbEvent, toDbEvent, fromDbEvent } from '../../lib/events';
 import { validatePostBody, parseGetParams } from '../../lib/event-validation';
 import { withLogging } from '../../lib/log';
+import { CLIENT_VERSION_HEADER, isClientVersionSupported } from '../../lib/client-version';
 
 export default withLogging(async function handler(req: VercelRequest, res: VercelResponse) {
   const auth = await getAuthResult(req);
@@ -21,6 +22,12 @@ export default withLogging(async function handler(req: VercelRequest, res: Verce
 });
 
 async function handlePost(req: VercelRequest, res: VercelResponse, userId: string | null) {
+  // Out-of-date clients may not write (lib/client-version.ts). No index, so the
+  // client keeps all its events and retries rather than quarantining one.
+  if (!isClientVersionSupported(req.headers[CLIENT_VERSION_HEADER.toLowerCase()])) {
+    return res.status(426).json({ error: 'Client out of date; reload to update' });
+  }
+
   // req.body is parsed lazily and throws on invalid JSON
   let body: unknown;
   try {

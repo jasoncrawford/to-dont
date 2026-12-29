@@ -2,6 +2,7 @@ import { test, expect, chromium, Browser, Page } from '@playwright/test';
 import { CMD, clickMenuItem } from './helpers';
 import { testServerUrl } from './test-ports';
 import { clearUserEvents, ensureRunUser, fetchAsUser, RunUser } from './sync-test-users';
+import { CLIENT_VERSION, CLIENT_VERSION_HEADER } from '../lib/client-version';
 
 /**
  * End-to-end sync test - verifies data syncs to database.
@@ -59,7 +60,7 @@ async function apiGet(endpoint: string) {
 async function apiPost(endpoint: string, body: Record<string, unknown>) {
   const response = await fetchAsUser(user, `${API_URL}${endpoint}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION) },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`API POST ${endpoint} failed: ${response.status}`);
@@ -364,6 +365,95 @@ test.describe('E2E Sync Diagnostic', () => {
     } finally {
       await context2.close();
     }
+  });
+
+  // Issue #226: a device that was last synced before fading was paused
+  // elsewhere must not auto-fade on load using its stale local settings.
+  test('a device opening with stale local state does not auto-fade before it syncs', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const text = `Stale device item ${now}`;
+    const itemId = crypto.randomUUID();
+
+    // This device goes quiet (as if closed)
+    await page.evaluate(() => window.ToDoSync?.disable());
+
+    // It had synced an item that is now 15 days old...
+    const created = await apiPost('/api/events', {
+      events: [{
+        id: crypto.randomUUID(), itemId, type: 'item_created', field: null,
+        value: { text, position: 'n', type: 'todo' },
+        timestamp: now - 15 * DAY, clientId: 'device-a',
+      }],
+    });
+    const itemEvent = created.events[0];
+    // ...and since then, another device paused fading 5 days ago (so the
+    // item's unpaused age is 10 days: an up-to-date device keeps it)
+    await apiPost('/api/events', {
+      events: [{
+        id: crypto.randomUUID(), itemId: '00000000-0000-4000-8000-000000000000',
+        type: 'field_changed', field: 'fadePauses',
+        value: [{ start: now - 5 * DAY, end: null }],
+        timestamp: now - 5 * DAY, clientId: 'device-a',
+      }],
+    });
+
+    // Reopen with the device's local state as of before the pause: it has the
+    // item, but not the pause
+    await page.addInitScript(({ itemEvent }) => {
+      if (sessionStorage.getItem('stale-state-injected')) return;
+      sessionStorage.setItem('stale-state-injected', '1');
+      localStorage.setItem('decay-events', JSON.stringify([itemEvent]));
+      localStorage.setItem('decay-event-cursor', String(itemEvent.seq));
+    }, { itemEvent });
+    const syncReady = waitForConsoleMessages(page, ['[Sync] ✓ Enabled'], 30000);
+    await page.reload();
+    await syncReady;
+
+    // Once caught up, the pause is known and the item is still active
+    await expect(page.locator('#pauseFadingBtn')).toHaveText('Resume fading', { timeout: 20000 });
+    await page.evaluate(() => window.render());
+    await expect(page.locator('.todo-item .text', { hasText: text })).toBeVisible();
+    const local = await page.evaluate(() => JSON.parse(localStorage.getItem('decay-todos') || '[]'));
+    expect(local.find((t: any) => t.id === itemId)?.archived).toBeFalsy();
+    const serverItems = await apiGet('/api/state');
+    expect(serverItems.find((t: any) => t.id === itemId)?.archived).toBeFalsy();
+  });
+
+  // Issue #226: auto-fading waits while the device may have missed remote
+  // events (here: offline), and resumes once it has synced.
+  test('auto-fade waits while offline and runs once synced', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const text = `Old offline item ${Date.now()}`;
+    const itemId = crypto.randomUUID();
+
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+
+    // A 15-day-old item reaches the local log while offline
+    await page.evaluate(({ itemId, text, ts }) => {
+      window.EventLog.appendRemoteEvents([{
+        id: crypto.randomUUID(), itemId, type: 'item_created', field: null,
+        value: { text, position: 'n', type: 'todo' },
+        timestamp: ts, clientId: 'device-a', seq: null,
+      }]);
+      window.render();
+    }, { itemId, text, ts: Date.now() - 15 * DAY });
+
+    await expect(page.locator('.todo-item .text', { hasText: text })).toBeVisible();
+    // Deliberate negative wait: give the archive pass (run after each render)
+    // time to wrongly archive the item while offline
+    await page.waitForTimeout(1000);
+    const archivedOffline = await page.evaluate(
+      (id) => JSON.parse(localStorage.getItem('decay-todos') || '[]').find((t: any) => t.id === id)?.archived, itemId);
+    expect(archivedOffline).toBeFalsy();
+
+    // Back online: once a sync has completed, the item fades as usual
+    await page.context().setOffline(false);
+    await page.evaluate(() => window.ToDoSync.refresh());
+    await expect.poll(() => page.evaluate(
+      (id) => JSON.parse(localStorage.getItem('decay-todos') || '[]').find((t: any) => t.id === id)?.archived, itemId),
+      { timeout: 20000 }).toBe(true);
   });
 
   test('marking item important syncs to database', async () => {

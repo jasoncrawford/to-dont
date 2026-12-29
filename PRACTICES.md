@@ -53,6 +53,7 @@ to-dont/
 │   └── state/              # Server-side state projection
 ├── lib/                    # Shared backend utilities
 │   ├── auth.ts             # JWT auth + admin bearer token (tests only)
+│   ├── client-version.ts   # Client version gate for pushes (shared with src/lib/sync.js)
 │   └── supabase.ts         # Database client
 ├── tests/                  # Playwright tests
 ├── migrations/             # Database migrations
@@ -188,13 +189,19 @@ All mutations emit events (`item_created`, `field_changed`, `item_deleted`) via 
 
 ### Sync Flow
 1. Client emits events locally via EventLog
-2. Sync layer pushes unpushed events to `/api/events`, in batches of at most 500
+2. Sync layer pushes unpushed events to `/api/events`, in batches of at most 500, with an `X-Client-Version` header (see "Auto-Fade and Stale Devices")
 3. Server assigns sequence numbers, stores in `events` table
 4. Client pulls remote events since last cursor
 5. Realtime subscription provides instant notification of remote changes
 
 ### Event Validation
 `POST /api/events` validates every event (`lib/event-validation.ts`) and returns 400 for a malformed body: at most 500 events per request, UUID `id`/`itemId`, a known `type`, a `field` from the allow-list of fields `projectState` handles (`lib/project-state.ts`), an integer `timestamp`, and a `value` of at most 32 KB of JSON. **When adding a new item field, add it to `FIELDS` in `lib/event-validation.ts`**, or the server will reject its events. Account settings are events on `SETTINGS_ITEM_ID` (`lib/settings.ts`); the server accepts only field changes to `SETTINGS_FIELDS` there, with a value-shape check per field, so a new setting needs both. `projectState` ignores the settings item (no `item_created` is ever emitted for it), and log compaction keeps the latest synced event per setting. When a single event is invalid, the 400 body includes its `index`; the sync client quarantines that event (`rejected` on the local event, never pushed again until the next app load) and pushes the rest of the batch. A 400 without `index` is treated as a transient failure and retried. `PUSH_BATCH_SIZE` in `src/lib/sync.js` must not exceed the server's per-request maximum.
+
+### Auto-Fade and Stale Devices
+Auto-archiving (`archiveOldItems` in `src/hooks/useTodoActions.ts`) is the one destructive thing the app does on its own, and its result syncs to every device, so it only runs on current code and state (#226):
+
+- **Stale state.** It runs only when `ToDoSync.isCaughtUp()` (`src/lib/sync.js`): a pull has succeeded since the device last may have missed remote events (page load, page hidden, offline, realtime down, sync off), and no remote events are queued. Devices that don't sync (sync not configured, or test mode with sync off) are always caught up. When a sync makes the device caught up, it re-renders so the archive pass runs.
+- **Stale code.** Pushes carry `X-Client-Version` (`CLIENT_VERSION` in `lib/client-version.ts`), and `POST /api/events` returns 426 for clients older than `MIN_CLIENT_VERSION`, including clients from before the gate, which send no version. The client treats this like any failure without an `index`: it keeps its events and retries, until the PWA has reloaded into current code. On load, `event-log.js` drops unpushed auto-fades (`archived: true` on an uncompleted todo) before anything can push them, since auto-fading is derived and the archive pass redoes it with current rules. **When changing the fading rules, or anything else that makes older clients' writes wrong, bump `CLIENT_VERSION` and `MIN_CLIENT_VERSION` together.** Every older client then stops writing until it updates.
 
 ### Realtime Health
 The realtime channel can die silently — e.g. the server closes it when the access token expires while token refresh is failing offline, and the Supabase client does not resubscribe a server-closed channel. So:

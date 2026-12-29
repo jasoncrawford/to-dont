@@ -452,6 +452,25 @@ function migrateToParentIds() {
 // Initialization
 // ============================================
 
+// Drop auto-fades (archived: true on an uncompleted todo) that haven't been
+// pushed. Auto-fading is derived from the rules, so this loses nothing: the
+// archive pass works them out again once this device has caught up (#226).
+// This undoes fades made by out-of-date code whose pushes the server refused
+// (lib/client-version.ts), before this code can push them.
+function discardUnpushedAutoFades() {
+  const events = loadEvents();
+  const items = new Map(projectState(events).map(item => [item.id, item]));
+  const isUnpushedAutoFade = (e) => {
+    if (e.seq != null || e.type !== 'field_changed' || e.field !== 'archived' || e.value !== true) return false;
+    const item = items.get(e.itemId);
+    return !!item && item.type !== 'section' && !item.completed;
+  };
+  if (!events.some(isUnpushedAutoFade)) return;
+  saveEvents(events.filter(e => !isUnpushedAutoFade(e)));
+}
+
+discardUnpushedAutoFades();
+
 const migrated = migrateFromState();
 
 if (!migrated) {

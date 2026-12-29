@@ -39,6 +39,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 - `lib/` - Shared utilities (auth, Supabase client, fractional indexing)
 - **Event validation**: `POST /api/events` rejects malformed events with 400 (`lib/event-validation.ts`). A new item field must be added to its `FIELDS` allow-list; see PRACTICES.md. The 400 names the rejected event's `index`; the client quarantines it (`markEventRejected` in `src/lib/event-log.js`) so later events still sync, and retries it on the next app load
 - **Security headers** (CSP etc.) live in `vercel.json`. No inline scripts/styles or third-party origins; see PRACTICES.md
+- **Client version gate**: pushes send `X-Client-Version`; `POST /api/events` returns 426 below `MIN_CLIENT_VERSION` (`lib/client-version.ts`), so out-of-date code (e.g. a PWA starting from its cached bundle) can't write. Bump both constants when changing fading rules; see PRACTICES.md, "Auto-Fade and Stale Devices"
 - `api/csp-report/` - Logs CSP violation reports (no auth) to the Vercel function logs
 
 ### Testing
@@ -71,6 +72,7 @@ Each item tracks per-field timestamps for conflict resolution:
 ### Pause Fading
 - Account-wide `fadePauses` setting (list of `{start, end}`; `end: null` while paused), toggled by the button next to "Archive completed"
 - Settings live in the event log as field changes on the reserved `SETTINGS_ITEM_ID` (`lib/settings.ts`), so they sync, work offline and merge LWW like items. Materialized to `decay-settings`, read via `loadSettings()` in `src/store.ts`
+- Auto-archiving runs only when `ToDoSync.isCaughtUp()` (a pull has succeeded since the device may last have missed events), so a stale device never fades based on old settings; offline, archiving waits. Unpushed auto-fades are dropped on load and redone
 - Anything that measures an item's age for fading, escalation or auto-archive must use `getFadeClockStart(getClockStart(item), now, fadePauses)` (`src/lib/fade-pause.ts`), which excludes paused time
 
 ### Views

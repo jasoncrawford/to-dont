@@ -57,6 +57,7 @@ declare global {
       enable: () => Promise<boolean>;
       disable: () => void;
       isEnabled: () => boolean;
+      isCaughtUp: () => boolean;
       isConfigured: () => boolean;
       refresh: () => Promise<void>;
       flush: () => Promise<void>;

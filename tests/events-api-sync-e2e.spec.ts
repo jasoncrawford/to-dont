@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'crypto';
 import { testServerUrl } from './test-ports';
 import { ensureRunUser, RunUser } from './sync-test-users';
+import { CLIENT_VERSION, CLIENT_VERSION_HEADER, MIN_CLIENT_VERSION } from '../lib/client-version';
 
 /**
  * Events API tests - verifies the event sourcing endpoints.
@@ -27,6 +28,7 @@ async function apiPost(endpoint: string, body: Record<string, unknown>) {
     headers: {
       'Authorization': `Bearer ${user.token}`,
       'Content-Type': 'application/json',
+      [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION),
     },
     body: JSON.stringify(body),
   });
@@ -56,6 +58,7 @@ async function rawPost(body: unknown, token = user.token) {
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
+      [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION),
     },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
@@ -235,6 +238,7 @@ test.describe('Events API', () => {
       headers: {
         'Authorization': `Bearer ${BEARER_TOKEN}`,
         'Content-Type': 'application/json',
+        [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION),
       },
       body: JSON.stringify({ events: [] }),
     });
@@ -246,10 +250,38 @@ test.describe('Events API', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION),
       },
       body: JSON.stringify({ events: [{ id: uuid(), itemId: uuid(), type: 'item_created', field: null, value: {}, timestamp: Date.now(), clientId: 'x' }] }),
     });
     expect(response.status).toBe(401);
+  });
+
+  // Issue #226: out-of-date clients must not write
+  test('POST /api/events rejects pushes from out-of-date clients with 426', async () => {
+    const send = (headers: Record<string, string>) => fetch(`${API_URL}/api/events`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${user.token}`, 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ events: [validEvent()] }),
+    });
+
+    // Clients from before the version gate send no version
+    const missing = await send({});
+    expect(missing.status).toBe(426);
+    expect((await missing.json()).index).toBeUndefined();
+
+    const old = await send({ [CLIENT_VERSION_HEADER]: String(MIN_CLIENT_VERSION - 1) });
+    expect(old.status).toBe(426);
+
+    const current = await send({ [CLIENT_VERSION_HEADER]: String(CLIENT_VERSION) });
+    expect(current.status).toBe(200);
+  });
+
+  test('GET /api/events does not require a client version', async () => {
+    const response = await fetch(`${API_URL}/api/events?since=0`, {
+      headers: { 'Authorization': `Bearer ${user.token}` },
+    });
+    expect(response.status).toBe(200);
   });
 
   test('POST /api/events returns 400 for malformed bodies', async () => {

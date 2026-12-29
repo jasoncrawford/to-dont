@@ -9,6 +9,7 @@ To-Don't is a minimalist todo application where items naturally fade away over t
 ### Decay and Fading
 - Items fade in opacity over 14 days from creation
 - After 14 days, items are automatically archived (hidden from Active view)
+- A device only auto-archives once it has synced with the server since it was opened (or last went offline or into the background), so a device that has been away can't archive something an up-to-date device wouldn't. While offline, items still fade but archiving waits until the device is back online and synced
 - Archived items appear in the "Faded" view tab
 - This creates gentle pressure to act on items while they're visible
 
