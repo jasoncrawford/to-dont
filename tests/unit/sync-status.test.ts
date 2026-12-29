@@ -18,6 +18,7 @@ function defaults(overrides: Partial<SyncStatusInput> = {}): SyncStatusInput {
     baseRetryMs: BASE_RETRY_MS,
     maxRetryMs: MAX_RETRY_MS,
     rejectedCount: 0,
+    clientOutdated: false,
     ...overrides,
   };
 }
@@ -136,6 +137,26 @@ describe('computeSyncStatus', () => {
   test('offline and retry errors take priority over rejected changes', () => {
     expect(computeSyncStatus(defaults({ rejectedCount: 1, isOnline: false })).state).toBe('offline');
     expect(computeSyncStatus(defaults({ rejectedCount: 1, retryCount: 2 })).retryCount).toBe(2);
+  });
+
+  // Server refuses pushes from out-of-date code (#228)
+  test('out-of-date client shows the outdated state', () => {
+    expect(computeSyncStatus(defaults({ clientOutdated: true }))).toEqual({ state: 'outdated' });
+  });
+
+  test('outdated takes priority over errors, syncing and reconnecting', () => {
+    for (const overrides of [
+      { retryCount: 2 }, { rejectedCount: 1 }, { isSyncing: true },
+      { syncPending: true }, { realtimeConnected: false },
+    ]) {
+      expect(computeSyncStatus(defaults({ clientOutdated: true, ...overrides })).state).toBe('outdated');
+    }
+  });
+
+  test('offline and not-configured take priority over outdated', () => {
+    expect(computeSyncStatus(defaults({ clientOutdated: true, isOnline: false })).state).toBe('offline');
+    expect(computeSyncStatus(defaults({ clientOutdated: true, isConfigured: false })).message)
+      .toBe('Sync not configured');
   });
 
   // Retry delay calculation

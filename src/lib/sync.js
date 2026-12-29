@@ -90,6 +90,9 @@ let _statusCallback = null;
 let realtimeConnected = false;
 // Count of quarantined events (see markEventRejected in event-log.js)
 let rejectedCount = 0;
+// Set when the server refuses our pushes with 426 (code older than
+// MIN_CLIENT_VERSION). Cleared by the next successful sync cycle.
+let clientOutdated = false;
 
 function notifyStatus() {
   if (!_statusCallback) return;
@@ -109,6 +112,7 @@ function getSyncStatus() {
     baseRetryMs: BASE_RETRY_MS,
     maxRetryMs: MAX_RETRY_MS,
     rejectedCount,
+    clientOutdated,
   });
 }
 
@@ -330,6 +334,7 @@ async function syncCycle() {
 
     retryCount = 0;
     clearRetryTimer();
+    clientOutdated = false;
 
     if (window.EventLog) {
       const unpushed = window.EventLog.getUnpushedEvents();
@@ -338,8 +343,18 @@ async function syncCycle() {
       }
     }
   } catch (err) {
-    console.error('[Sync] Sync failed:', err);
-    scheduleRetry();
+    if (err.status === 426) {
+      // Retrying can't succeed until this tab reloads into current code, so
+      // don't spend retries; events stay unpushed and the status asks the
+      // user to reload (#228). Later triggers (edits, tab visible) try again.
+      console.warn('[Sync] Server refused push from out-of-date client; reload to update');
+      clientOutdated = true;
+      retryCount = 0;
+      clearRetryTimer();
+    } else {
+      console.error('[Sync] Sync failed:', err);
+      scheduleRetry();
+    }
   } finally {
     if (window.EventLog) {
       rejectedCount = window.EventLog.getRejectedEvents().length;
@@ -670,6 +685,7 @@ if (isTestMode) {
     setIsSyncing: (val) => { isSyncing = val; },
     setRetryCount: (val) => { retryCount = val; },
     setRealtimeConnected: (val) => { realtimeConnected = val; },
+    setClientOutdated: (val) => { clientOutdated = val; },
     handleChannelStatus: handleChannelStatus,
     setSupabaseClient: (client) => { supabaseClient = client; },
     setRealtimeRecoveryMs: (ms) => { realtimeRecoveryMs = ms; },

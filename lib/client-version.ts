@@ -2,8 +2,8 @@
 // (in the CLIENT_VERSION_HEADER header), and POST /api/events refuses pushes
 // from clients older than MIN_CLIENT_VERSION, so out-of-date code (e.g. an
 // installed PWA that starts from its cached bundle) can't push results of old
-// rules to every device. Its events stay in its local log, it retries, and
-// once it has reloaded into current code they are pushed (minus any
+// rules to every device. Its events stay in its local log, its sync status
+// asks the user to reload (#228), and once it has reloaded into current code they are pushed (minus any
 // auto-fades, which the client drops and works out again).
 //
 // Bump both when shipping a change that makes older clients' writes wrong,

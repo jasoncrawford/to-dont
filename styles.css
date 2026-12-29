@@ -424,6 +424,10 @@ body {
   white-space: nowrap;
 }
 
+.sync-status.outdated {
+  cursor: pointer;
+}
+
 .sync-dot {
   width: 7px;
   height: 7px;

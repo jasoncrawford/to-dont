@@ -7,6 +7,7 @@ async function setSyncState(page: any, opts: {
   syncing?: boolean;
   retryCount?: number;
   realtimeConnected?: boolean;
+  clientOutdated?: boolean;
 }) {
   await page.evaluate((o: any) => {
     const t = (window as any).ToDoSync._test;
@@ -14,6 +15,7 @@ async function setSyncState(page: any, opts: {
     if (o.syncing !== undefined) t.setIsSyncing(o.syncing);
     if (o.retryCount !== undefined) t.setRetryCount(o.retryCount);
     if (o.realtimeConnected !== undefined) t.setRealtimeConnected(o.realtimeConnected);
+    if (o.clientOutdated !== undefined) t.setClientOutdated(o.clientOutdated);
     t.notifyStatus();
   }, opts);
 }
@@ -112,6 +114,28 @@ test.describe('Sync Status - UI Indicator', () => {
     const bgColor = await dot.evaluate((el: HTMLElement) => el.style.backgroundColor);
     // #f44336 renders as rgb(244, 67, 54)
     expect(bgColor).toContain('244, 67, 54');
+  });
+
+  test('shows blue dot and "Reload to update" when the client is out of date (#228)', async ({ page }) => {
+    await setupPage(page);
+    await configureSyncGlobals(page);
+    await setSyncState(page, { enabled: true, realtimeConnected: true, clientOutdated: true });
+
+    await expect(page.locator('.sync-label')).toHaveText('Reload to update');
+    const bgColor = await page.locator('.sync-dot').evaluate((el: HTMLElement) => el.style.backgroundColor);
+    // #2196f3 renders as rgb(33, 150, 243)
+    expect(bgColor).toContain('33, 150, 243');
+    await expect(page.locator('.sync-tooltip')).toHaveText(/newer version/);
+  });
+
+  test('clicking "Reload to update" reloads the page (#228)', async ({ page }) => {
+    await setupPage(page);
+    await configureSyncGlobals(page);
+    await page.evaluate(() => { (window as any).__beforeReload = true; });
+    await setSyncState(page, { enabled: true, realtimeConnected: true, clientOutdated: true });
+
+    await page.locator('.sync-status').click();
+    await expect.poll(() => page.evaluate(() => (window as any).__beforeReload)).toBeUndefined();
   });
 
   test('shows grey dot and "Reconnecting…" when realtime disconnected', async ({ page }) => {

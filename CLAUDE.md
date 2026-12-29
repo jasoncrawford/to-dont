@@ -39,7 +39,7 @@ To-Don't is a minimalist todo app where items fade away over 14 days. The core i
 - `lib/` - Shared utilities (auth, Supabase client, fractional indexing)
 - **Event validation**: `POST /api/events` rejects malformed events with 400 (`lib/event-validation.ts`). A new item field must be added to its `FIELDS` allow-list; see PRACTICES.md. The 400 names the rejected event's `index`; the client quarantines it (`markEventRejected` in `src/lib/event-log.js`) so later events still sync, and retries it on the next app load
 - **Security headers** (CSP etc.) live in `vercel.json`. No inline scripts/styles or third-party origins; see PRACTICES.md
-- **Client version gate**: pushes send `X-Client-Version`; `POST /api/events` returns 426 below `MIN_CLIENT_VERSION` (`lib/client-version.ts`), so out-of-date code (e.g. a PWA starting from its cached bundle) can't write. Bump both constants when changing fading rules; see PRACTICES.md, "Auto-Fade and Stale Devices"
+- **Client version gate**: pushes send `X-Client-Version`; `POST /api/events` returns 426 below `MIN_CLIENT_VERSION` (`lib/client-version.ts`), so out-of-date code (e.g. a PWA starting from its cached bundle) can't write. The client doesn't retry a 426; it shows "Reload to update" in the sync status. Bump both constants when changing fading rules; see PRACTICES.md, "Auto-Fade and Stale Devices"
 - `api/csp-report/` - Logs CSP violation reports (no auth) to the Vercel function logs
 
 ### Testing
