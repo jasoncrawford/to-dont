@@ -53,6 +53,7 @@ to-dont/
 │   └── state/              # Server-side state projection
 ├── lib/                    # Shared backend utilities
 │   ├── auth.ts             # JWT auth + admin bearer token (tests only)
+│   ├── client-version.ts   # Client version gate for pushes (shared with src/lib/sync.js)
 │   └── supabase.ts         # Database client
 ├── tests/                  # Playwright tests
 ├── migrations/             # Database migrations
@@ -188,7 +189,7 @@ All mutations emit events (`item_created`, `field_changed`, `item_deleted`) via 
 
 ### Sync Flow
 1. Client emits events locally via EventLog
-2. Sync layer pushes unpushed events to `/api/events`, in batches of at most 500
+2. Sync layer pushes unpushed events to `/api/events`, in batches of at most 500, with an `X-Client-Version` header (see "Auto-Fade and Stale Devices")
 3. Server assigns sequence numbers, stores in `events` table
 4. Client pulls remote events since last cursor
 5. Realtime subscription provides instant notification of remote changes
